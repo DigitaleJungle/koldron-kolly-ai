@@ -6,6 +6,13 @@ Ported from Masters Companion's AI code (`src-tauri/src/commands/ai.rs`, `ai_cal
 
 Install: this folder is `addons/kolly-ai/` in Koldron's data folder (see Koldron's `addons/addons.md`).
 
-Status: 0.0.0, an empty scaffold. The plan is in `PLAN.md`.
+Status: 0.1.0, needs DM's Koldron 1.0.2 or later. Settings → Integrations → Kolly picks the provider (ChatGPT by signing in, Gemini with an API key, or Gemini's free tier) and the model, with a Test button. No addon asks Kolly yet: AI auto in Local PDF's comes next. The plan is in `PLAN.md`.
+
+For addons that ask Kolly (manifest permission `addons:kolly-ai`; Kolly answers only the addons it knows), `addons.request("kolly-ai", message)`:
+
+| Message | Answer |
+|---|---|
+| `{ type: "status" }` | `{ provider, model, signedIn, keySaved, ready }`: offer AI only when `ready`. |
+| `{ type: "ask", prompt, parts }` | `{ text }`, or `{ error: { scope, message } }`: `scope` `"run"` (a wrong key, a daily limit, not signed in, no model: stop the whole run) or `"item"` (only this one). `parts`: `{ image }` (a base64 JPEG) and `{ pdf, fileName }` (a base64 PDF). |
 
 Development: plain JS modules, no build step, like the other addons. Pure logic in modules with Vitest tests (`npx vitest run` in the Koldron repo against this folder).

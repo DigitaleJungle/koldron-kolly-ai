@@ -1,0 +1,71 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ handler: null, answers: [], secrets: new Map(), settings: null, fetched: [] }));
+vi.mock("./koldron.js", () => ({
+  onRequest: (handler) => (state.handler = handler),
+  call: async (name, ...args) => {
+    if (name === "storage.get") return state.settings;
+    if (name === "secrets.get") return state.secrets.get(args[0]) ?? null;
+    if (name === "secrets.set") return void state.secrets.set(args[0], args[1]);
+    if (name === "net.fetch") {
+      state.fetched.push(args);
+      const [status, data] = state.answers.shift();
+      return { status, body: new TextEncoder().encode(typeof data === "string" ? data : JSON.stringify(data)).buffer };
+    }
+    throw new Error(`unexpected ${name}`);
+  },
+}));
+
+beforeAll(async () => {
+  await import("./background.js");
+});
+
+describe("Kolly's background page", () => {
+  it("answers only the addons it knows", async () => {
+    await expect(state.handler({ type: "status" }, "someone-else")).rejects.toThrow("doesn't answer");
+    state.settings = { provider: "gemini", geminiModel: "gemini-flash" };
+    expect(await state.handler({ type: "status" }, "local-pdfs")).toMatchObject({ provider: "gemini", ready: false, keySaved: false });
+    state.secrets.set("gemini-api-key", "k");
+    expect(await state.handler({ type: "status" }, "local-pdfs")).toMatchObject({ ready: true });
+  });
+
+  it("tries a busy Gemini again and hands the answer back", async () => {
+    vi.useFakeTimers();
+    state.answers = [
+      [503, { error: { message: "busy", details: [{ retryDelay: "2s" }] } }],
+      [200, { candidates: [{ content: { parts: [{ text: "ready" }] } }] }],
+    ];
+    const asked = state.handler({ type: "ask", prompt: "hi", parts: [{ pdf: "PDF", fileName: "a.pdf" }] }, "kolly-ai");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await asked).toEqual({ text: "ready" });
+    expect(state.fetched.at(-1)[1].headers["x-goog-api-key"]).toBe("k");
+    vi.useRealTimers();
+  });
+
+  it("hands errors back with their scope, and refuses a malformed ask", async () => {
+    state.answers = [[403, { error: { message: "denied" } }]];
+    expect(await state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")).toEqual({ error: { scope: "run", message: expect.stringContaining("API key") } });
+    state.settings = { provider: "chatgpt", chatgptModel: "" };
+    expect((await state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")).error.scope).toBe("run");
+    await expect(state.handler({ type: "ask", parts: [] }, "local-pdfs")).rejects.toThrow("prompt");
+  });
+
+  it("refreshes ChatGPT's token once for asks at the same time, and again when it's refused", async () => {
+    const stream = 'data: {"type":"response.output_text.delta","delta":"hi"}\n\ndata: {"type":"response.completed"}\n\n';
+    const tokenCalls = () => state.fetched.filter(([url]) => url.includes("/oauth/token")).length;
+    state.settings = { provider: "chatgpt", chatgptModel: "gpt" };
+    state.secrets.set("chatgpt-refresh-token", "r1");
+    state.secrets.set("chatgpt-account", JSON.stringify({ clientId: "c", subject: "s" }));
+    state.fetched = [];
+    state.answers = [[200, { access_token: "a1", refresh_token: "r2", expires_in: 3600 }], [200, stream], [200, stream]];
+    const both = await Promise.all([1, 2].map(() => state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")));
+    expect(both).toEqual([{ text: "hi" }, { text: "hi" }]);
+    expect(tokenCalls()).toBe(1);
+    expect(state.secrets.get("chatgpt-refresh-token")).toBe("r2");
+
+    state.answers = [[401, { error: { message: "expired" } }], [200, { access_token: "a2", refresh_token: "r3", expires_in: 3600 }], [200, stream]];
+    expect(await state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")).toEqual({ text: "hi" });
+    expect(tokenCalls()).toBe(2);
+    expect(state.fetched.at(-1)[1].headers.Authorization).toBe("Bearer a2");
+  });
+});

@@ -15,6 +15,8 @@ Ground rules:
 
 ### 1a. Core hooks (Koldron repo, approved 2026-12-09)
 
+Status: committed in Koldron v1.0.2. `net.fetch`'s error answer is `{ status, body }` with `body` an `ArrayBuffer`.
+
 | Hook | What | Why an addon can't do without it |
 |---|---|---|
 | A. `net.fetch` body | Optional `body` in the options: a string or an `ArrayBuffer`, at most 50 MB, with `POST`. | AI calls and the token exchange are POSTs with a body; today a POST goes out empty. |
@@ -25,6 +27,8 @@ Ground rules:
 Done when: each hook is in `src-tauri/src/addons.rs` (permissions, with the manifest test), `src-tauri/src/commands/addons.rs` (`require(...)`, limits, tests for the security checks), `src/lib/api/addons.ts`, `src/lib/components/addonBridge.ts`, `addons/addons.md` and `docs/SPEC.md`; `npm run verify` passes.
 
 ### 1b. Kolly: connection and the ask service
+
+Status: built 2026-12-09 as Kolly 0.1.0 (needs Koldron 1.0.2), tests pass (`providers`, `chatgpt`, `background`); still to try in the running app: signing in with ChatGPT, a Gemini key, Load models, Test, and whether `crypto.subtle` exists in the sandboxed frame (the panel says so when it doesn't). Differences from the plan below: the panel tells the background page `{ type: "sessionChanged" }` after signing in or out; an `ask` takes no `maxTokens` (neither ChatGPT nor Gemini uses one; it comes back with the providers of step 4); an ask's provider error is an answer, `{ error: { scope, message } }`, as `addons.respond` errors carry only a message; `models` takes an optional `key`, so a Gemini key can be checked before it's saved. The default provider is ChatGPT.
 
 Manifest:
 ```json
