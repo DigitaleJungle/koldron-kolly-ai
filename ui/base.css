@@ -1,0 +1,246 @@
+/* The addon's own look: Koldron's tokens (src/lib/styles/tokens.css there), copied, as the addon can't load them.
+   Light is Koldron "Bone", dark "Cauldron"; the theme comes from ui.theme. */
+:root {
+  color-scheme: light;
+  --surface: #ece6d8;
+  --surface-raised: #f6f2e9;
+  --ink: #18191b;
+  --ink-muted: #55565a;
+  --line: #cdc5b3;
+  --potion: #2f611a;
+  --ember: #a84a1a;
+  --danger: #7a1020;
+  --on-fill: var(--surface-raised);
+
+  --color-bg: var(--surface);
+  --color-surface: var(--surface-raised);
+  --color-surface-sunken: color-mix(in srgb, var(--ink) 6%, var(--surface));
+  --color-border: var(--line);
+  --color-border-strong: var(--ink-muted);
+  --color-text: var(--ink);
+  --color-text-muted: var(--ink-muted);
+  --color-accent: var(--potion);
+  --color-accent-hover: color-mix(in srgb, var(--potion) 82%, var(--ink));
+  --color-accent-text: var(--on-fill);
+  --color-accent-soft: color-mix(in srgb, var(--potion) 16%, var(--surface-raised));
+  --color-link: var(--potion);
+  --color-focus: var(--potion);
+  --color-danger: var(--danger);
+  --color-danger-fill: var(--danger);
+  --color-backdrop: color-mix(in srgb, #18191b 55%, transparent);
+  --shadow-pop: 0 4px 16px rgb(0 0 0 / 0.18);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --font-sans: "Atkinson Hyperlegible", system-ui, "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --weight-semibold: 700;
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+  --tracking-label: 0.08em;
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --focus-ring: 2px;
+  --control-height-sm: 28px;
+  --control-height: 36px;
+  --control-height-lg: 48px;
+  --icon-size: 20px;
+  --select-width: 280px;
+  --settings-list-height: 320px;
+  --reading-width: 860px;
+  --dialog-width: 560px;
+  --duration-drawer: 200ms;
+  --duration-hover: 400ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* The app's Settings gear sits fixed in the page's bottom-left corner. */
+  --corner-clearance: 64px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #18191b;
+  --surface-raised: #222326;
+  --ink: #ece6d8;
+  --ink-muted: #a9a59b;
+  --line: #3a3c41;
+  --potion: #8fd16a;
+  --ember: #e2733a;
+  --danger: #f4a3a8;
+  --on-fill: var(--surface);
+  --shadow-pop: 0 4px 16px rgb(0 0 0 / 0.5);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 400 var(--text-sm) / 1.43 var(--font-sans);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: var(--focus-ring) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+svg.i {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+svg.i.filled {
+  fill: currentColor;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--color-surface-sunken);
+}
+
+.btn:disabled,
+select:disabled {
+  color: var(--color-text-muted);
+  border-style: dashed;
+  cursor: default;
+}
+
+.btn.primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.btn.danger {
+  border-color: var(--color-danger-fill);
+  background: var(--color-danger-fill);
+  color: var(--color-accent-text);
+}
+
+.btn.small {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+}
+
+.btn.icon-only {
+  width: var(--control-height);
+  padding: 0;
+}
+
+.btn[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+input[type="search"],
+input[type="text"],
+input[type="password"],
+input[type="date"],
+select,
+textarea {
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+select {
+  padding-right: var(--space-2);
+}
+
+textarea {
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+  line-height: var(--leading-normal);
+}
+
+::placeholder {
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.error,
+.problem {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
