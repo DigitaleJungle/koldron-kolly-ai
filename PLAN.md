@@ -55,8 +55,8 @@ Manifest:
 **The background page** (`ui/background.js`) answers hook D requests:
 - `{ type: "status" }`: provider, model, signed in / key saved; what the asker needs to decide whether to offer AI.
 - `{ type: "models", provider }`: as `ai_models` / `chatgpt::models`.
-- `{ type: "ask", prompt, parts, maxTokens }` → `{ text }`, or an error `{ scope: "run" | "item", message }`. `parts`: `{ image: base64 jpeg }` and `{ pdf: base64, fileName }`. `scope` is Masters Companion's `CallError::Run` / `Pdf`: "run" stops the whole run (wrong key, daily limit, not signed in, no model).
-- `{ type: "signedOut" }` from the panel: forget the access token.
+- `{ type: "ask", prompt, parts }` → `{ text }`, or an error `{ scope: "run" | "item", message }`. `parts`: `{ image: base64 jpeg }` and `{ pdf: base64, fileName }`. `scope` is Masters Companion's `CallError::Run` / `Pdf`: "run" stops the whole run (wrong key, daily limit, not signed in, no model).
+- `{ type: "sessionChanged" }` from the panel (sign-in or sign-out): forget the access token.
 - Access token in memory, refreshed from the keychain's refresh token 60 s before it runs out; a dead session clears the refresh token ("Your ChatGPT session has ended. Sign in again under Settings → Integrations → Kolly.").
 - Gemini: free-tier pace (6.5 s between requests), two retries on 429/5xx with the body's retry delay.
 - Callers are other addons: only answer `from` values Kolly knows (itself, `local-pdfs`).
@@ -65,10 +65,12 @@ Modules with tests: `providers.js` (request bodies, answer texts, error mapping,
 
 Done when: signing in with ChatGPT and saving a Gemini key work and survive a restart; Load models lists models; an `ask` from Kolly's own panel (a small "Test" button) answers; a wrong key shows Masters Companion's message.
 
-### 1c. Local PDF's: AI auto (in the `local-pdfs` addon)
+### 1c. Local PDF's: Kolly AI (was "AI auto") (in the `local-pdfs` addon)
+
+Status: built 2026-12-10 in Local PDF's (`ui/ai.js` with tests, `ui/aicontent.js`, `ui/aidialog.js`, Settings → Library's Kolly AI tagging); still to try in the running app with both providers and every method. Differences: it's called Kolly AI (the button, the window and the settings), not AI auto; the default Local PDF method is a tagging setting in Settings → Library; the window's choices (Fill in, Apply results immediately, the instructions, the failed tag) are remembered with the library's view; a card's steps are Local PDF's own (reading the text, rendering pages…) then "Waiting for ChatGPT's answer".
 
 - Manifest: `addons:kolly-ai`. On load, `addons.request("kolly-ai", { type: "status" })`; any failure means no Kolly: nothing about AI shows.
-- **✨ AI auto** in the toolbar (the selection, else the PDFs shown) and in the details panel (that PDF), only with Kolly ready.
+- **✨ Kolly AI** in the toolbar (the selection, else the PDFs shown) and in the details panel (that PDF), only with Kolly ready.
 - The dialog as Masters Companion's spec (AI auto): PDFs, Fill in (Tags, Name, Short description, Long description), Apply results immediately, Local PDF method, Saved prompt, Advanced (extra instructions, Save prompt, vocabulary for this run), Start (four at a time; one at a time on the Gemini free tier), cards per PDF with a timer, Stop, Apply all, Retry failed, Tag failed and close.
 - What the AI gets, built in Local PDF's with its PDF.js: Filename only, + PDF text, + cover image, + all pages (first 50, as JPEG), + PDF file. With ChatGPT, image methods may be refused (`subscription_sharing_unsupported_capability`): the card says to switch to "Filename + PDF text".
 - Prompt, answer reading, tag limits and vocabulary matching ported from `ai_tag.rs` with its tests.
