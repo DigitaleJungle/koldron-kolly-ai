@@ -2,8 +2,9 @@
   "api": 1,
   "id": "kolly-ai",
   "name": "Kolly",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MPL-2.0",
+  "github": "https://github.com/DigitaleJungle/koldron-kolly-ai",
   "permissions": ["secrets", "auth", "net:auth.openai.com", "net:api.openai.com", "net:generativelanguage.googleapis.com", "links:auth.openai.com"],
   "settings": { "section": "integrations", "entry": "ui/integrations.html", "label": "Kolly AI" },
   "background": "ui/background.html"
