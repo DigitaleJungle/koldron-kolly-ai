@@ -6,7 +6,7 @@ Ported from Masters Companion's AI code (`src-tauri/src/commands/ai.rs`, `ai_cal
 
 Install: this folder is `addons/kolly-ai/` in Koldron's data folder (see Koldron's `addons/addons.md`).
 
-Status: 0.1.0, needs DM's Koldron 1.0.2 or later. Settings → Integrations → Kolly picks the provider (ChatGPT by signing in, Gemini with an API key, or Gemini's free tier) and the model, with a Test button. Local PDF's uses it for Kolly AI (tags, names and descriptions for PDFs). The plan is in `PLAN.md`.
+Status: 0.1.1, needs DM's Koldron 1.0.2 or later. Settings → Integrations → Kolly AI picks the provider (ChatGPT by signing in, Gemini with an API key, or Gemini's free tier) and the model, with a Test button. Local PDF's uses it for Kolly AI (tags, names and descriptions for PDFs). The plan is in `PLAN.md`.
 
 For addons that ask Kolly (manifest permission `addons:kolly-ai`; Kolly answers only the addons it knows), `addons.request("kolly-ai", message)`:
 
