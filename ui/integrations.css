@@ -1,41 +1,6 @@
-/* A Settings panel: the dialog shows through, and the app sizes the frame to the content. */
-html,
-body {
-  height: auto;
-  background: transparent;
-}
-
-.settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: 2px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.label {
-  font-weight: var(--weight-semibold);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
+/* The Integrations panel; the rest of its look is the app's (/_koldron/koldron.css). */
 #key {
   min-width: 18em;
-}
-
-#model {
-  min-width: var(--select-width);
 }
 
 .free {
@@ -46,8 +11,4 @@ body {
 
 .btn.warn {
   color: var(--color-danger);
-}
-
-[hidden] {
-  display: none !important;
 }

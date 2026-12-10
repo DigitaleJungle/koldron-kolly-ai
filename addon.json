@@ -2,7 +2,7 @@
   "api": 1,
   "id": "kolly-ai",
   "name": "Kolly",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MPL-2.0",
   "permissions": ["secrets", "auth", "net:auth.openai.com", "net:api.openai.com", "net:generativelanguage.googleapis.com", "links:auth.openai.com"],
   "settings": { "section": "integrations", "entry": "ui/integrations.html", "label": "Kolly AI" },

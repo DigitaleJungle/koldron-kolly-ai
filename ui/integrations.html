@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <title>Kolly settings</title>
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="/_koldron/koldron.css" />
     <link rel="stylesheet" href="integrations.css" />
     <script type="module" src="integrations.js"></script>
   </head>
@@ -12,43 +12,43 @@
     <div id="panel" class="settings">
       <p id="loading" class="muted" role="status">Loading…</p>
       <div id="form" class="settings" hidden>
-        <label class="field">
-          <span class="label">Provider</span>
+        <div class="field">
+          <label for="provider">Provider</label>
           <select id="provider">
             <option value="chatgpt">ChatGPT (sign in)</option>
             <option value="gemini">Gemini (API key)</option>
             <option value="gemini_free">Gemini (free tier)</option>
           </select>
-        </label>
+        </div>
 
         <div id="chatgpt" class="field">
-          <span class="label">ChatGPT account</span>
+          <span>ChatGPT account</span>
           <div class="row">
             <span id="account" role="status"></span>
-            <button id="sign-in" type="button" class="btn primary">Sign in with ChatGPT</button>
+            <button id="sign-in" type="button" class="btn btn-primary">Sign in with ChatGPT</button>
             <button id="cancel-sign-in" type="button" class="btn">Cancel</button>
             <button id="sign-out" type="button" class="btn">Sign out</button>
           </div>
         </div>
 
         <div id="gemini" class="field">
-          <label class="label" for="key">API key</label>
+          <label for="key">API key</label>
           <div id="key-saved" class="row">
             <span>Saved in the system keychain</span>
-            <button id="replace-key" type="button" class="btn small">Replace</button>
-            <button id="remove-key" type="button" class="btn small">Remove</button>
+            <button id="replace-key" type="button" class="btn btn-small">Replace</button>
+            <button id="remove-key" type="button" class="btn btn-small">Remove</button>
           </div>
           <div id="key-removed" class="row">
             <span class="muted">Removed when you save</span>
-            <button id="undo-remove" type="button" class="btn small">Undo</button>
+            <button id="undo-remove" type="button" class="btn btn-small">Undo</button>
           </div>
           <div id="key-entry" class="row">
             <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the API key" />
-            <button id="cancel-key" type="button" class="btn small">Cancel</button>
+            <button id="cancel-key" type="button" class="btn btn-small">Cancel</button>
           </div>
           <p class="muted">Get a key at aistudio.google.com.</p>
           <div id="free" class="free">
-            <button id="free-toggle" type="button" class="btn small icon-only warn" aria-expanded="false" aria-controls="free-note" aria-label="About the free tier">
+            <button id="free-toggle" type="button" class="btn btn-small btn-icon warn" aria-expanded="false" aria-controls="free-note" aria-label="About the free tier">
               <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
             </button>
             <p id="free-note" class="muted" hidden>
@@ -59,7 +59,7 @@
         </div>
 
         <div id="model-field" class="field">
-          <label class="label" for="model">Model</label>
+          <label for="model">Model</label>
           <div class="row">
             <select id="model"></select>
             <button id="load-models" type="button" class="btn">Load models</button>
@@ -67,7 +67,7 @@
         </div>
 
         <div class="row">
-          <button id="test" type="button" class="btn small">Test</button>
+          <button id="test" type="button" class="btn btn-small">Test</button>
           <span id="test-result" class="muted" role="status"></span>
         </div>
       </div>
