@@ -1,10 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ handler: null, answers: [], secrets: new Map(), settings: null, fetched: [] }));
+// `settings` as Kolly kept them before the provider was declared: each load carries it over into `declared`.
+const state = vi.hoisted(() => ({ handler: null, answers: [], secrets: new Map(), settings: null, declared: { provider: "chatgpt" }, fetched: [] }));
 vi.mock("./koldron.js", () => ({
   onRequest: (handler) => (state.handler = handler),
   call: async (name, ...args) => {
     if (name === "storage.get") return state.settings;
+    if (name === "storage.set") return void (state.settings = args[0]);
+    if (name === "settings.get") return state.declared;
+    if (name === "settings.set") return void Object.assign(state.declared, args[0]);
     if (name === "secrets.get") return state.secrets.get(args[0]) ?? null;
     if (name === "secrets.set") return void state.secrets.set(args[0], args[1]);
     if (name === "net.fetch") {

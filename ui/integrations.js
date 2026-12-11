@@ -1,7 +1,8 @@
-// Settings → Integrations → Kolly: how Kolly reaches an AI. Provider, model and the Gemini key wait for the Settings
-// dialog's Save (the key is checked with Gemini first); signing in and out of ChatGPT happen when pressed. Models and the
-// test go through Kolly's background page, the one page that calls the AI.
-import { askKolly, call, onSettings, setUnsaved, useTheme } from "./koldron.js";
+// Settings → Integrations → Kolly AI → Connection: how Kolly reaches the provider picked above it (a declared setting the
+// app draws; this page follows it as it's edited, `{ settings }` in its context). Model and the Gemini key wait for the
+// Settings dialog's Save (the key is checked with Gemini first); signing in and out of ChatGPT happen when pressed. Models
+// and the test go through Kolly's background page, the one page that calls the AI.
+import { askKolly, call, onContext, onSettings, onSettingsChanged, setUnsaved, useTheme } from "./koldron.js";
 import * as chatgpt from "./chatgpt.js";
 import { GEMINI_KEY, loadSettings } from "./settings.js";
 
@@ -22,8 +23,11 @@ let tested = "";
 const loaded = {};
 
 const typedKey = () => $("key").value.trim();
-const hasChanges = () =>
-  !!draft && (JSON.stringify(draft.settings) !== JSON.stringify(saved.settings) || !!typedKey() || draft.removing);
+/** This page's own changes (the provider is the app's). */
+const ownOf = ({ provider, ...rest }) => JSON.stringify(rest);
+const hasChanges = () => !!draft && (ownOf(draft.settings) !== ownOf(saved.settings) || !!typedKey() || draft.removing);
+/** The test uses what's saved: not while anything here or the provider above waits for Save. */
+const testable = () => !hasChanges() && draft.settings.provider === saved.settings.provider;
 
 function showError(e) {
   $("error").textContent = e ? String(e.message ?? e) : "";
@@ -38,7 +42,6 @@ function changed() {
 
 function render() {
   const { provider } = draft.settings;
-  $("provider").value = provider;
 
   $("chatgpt").hidden = provider !== "chatgpt";
   $("account").textContent = waiting
@@ -76,8 +79,8 @@ function render() {
   $("load-models").disabled = loadingModels;
   $("load-models").textContent = loadingModels ? "Loading…" : "Load models";
 
-  $("test").disabled = testing || hasChanges();
-  $("test-result").textContent = testing ? "Asking…" : hasChanges() ? "Save your changes to test them." : tested;
+  $("test").disabled = testing || !testable();
+  $("test-result").textContent = testing ? "Asking…" : !testable() ? "Save your changes to test them." : tested;
 }
 
 async function loadModels() {
@@ -144,7 +147,8 @@ async function test() {
 }
 
 function reset() {
-  draft = { settings: { ...saved.settings }, replacing: false, removing: false };
+  // The provider stays as drafted above: it's saved or discarded by the app.
+  draft = { settings: { ...saved.settings, provider: draft?.settings.provider ?? saved.settings.provider }, replacing: false, removing: false };
   $("key").value = "";
 }
 
@@ -160,18 +164,25 @@ onSettings(async (action) => {
     } else if (draft.removing) {
       await call("secrets.delete", GEMINI_KEY);
     }
-    await call("storage.set", draft.settings);
-    saved = { settings: { ...draft.settings }, keySaved: !!(await call("secrets.get", GEMINI_KEY)) };
+    const { provider, ...own } = draft.settings;
+    await call("storage.set", own);
+    saved = { settings: { ...draft.settings, provider: saved.settings.provider }, keySaved: !!(await call("secrets.get", GEMINI_KEY)) };
   }
   reset();
   setUnsaved(false);
   render();
 });
 
-$("provider").onchange = (e) => {
-  draft.settings.provider = e.currentTarget.value;
+onContext(({ settings }) => {
+  if (!draft || !settings || settings.provider === draft.settings.provider) return;
+  draft.settings.provider = settings.provider;
   changed();
-};
+});
+onSettingsChanged(async (ids) => {
+  if (!saved || !ids.includes("provider")) return;
+  saved.settings.provider = (await call("settings.get")).provider;
+  render();
+});
 $("model").onchange = (e) => {
   draft.settings[field(draft.settings.provider)] = e.currentTarget.value;
   changed();

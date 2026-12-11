@@ -11,64 +11,50 @@
   <body>
     <div id="panel" class="settings">
       <p id="loading" class="muted" role="status">Loading…</p>
-      <div id="form" class="settings" hidden>
-        <div class="field">
-          <label for="provider">Provider</label>
-          <select id="provider">
-            <option value="chatgpt">ChatGPT (sign in)</option>
-            <option value="gemini">Gemini (API key)</option>
-            <option value="gemini_free">Gemini (free tier)</option>
-          </select>
+      <div id="form" class="settings-card" hidden>
+        <div id="chatgpt" class="settings-row">
+          <div class="settings-name">ChatGPT account<p id="account" class="settings-help" role="status"></p></div>
+          <button id="sign-in" type="button" class="btn btn-primary btn-small">Sign in with ChatGPT</button>
+          <button id="cancel-sign-in" type="button" class="btn btn-small">Cancel</button>
+          <button id="sign-out" type="button" class="btn btn-small">Sign out</button>
         </div>
 
-        <div id="chatgpt" class="field">
-          <span>ChatGPT account</span>
-          <div class="row">
-            <span id="account" role="status"></span>
-            <button id="sign-in" type="button" class="btn btn-primary">Sign in with ChatGPT</button>
-            <button id="cancel-sign-in" type="button" class="btn">Cancel</button>
-            <button id="sign-out" type="button" class="btn">Sign out</button>
-          </div>
-        </div>
-
-        <div id="gemini" class="field">
-          <label for="key">API key</label>
+        <div id="gemini" class="settings-row">
+          <div class="settings-name"><label for="key">API key</label><p class="settings-help">Get a key at aistudio.google.com.</p></div>
           <div id="key-saved" class="row">
-            <span>Saved in the system keychain</span>
+            <span class="settings-help">Saved in the system keychain</span>
             <button id="replace-key" type="button" class="btn btn-small">Replace</button>
             <button id="remove-key" type="button" class="btn btn-small">Remove</button>
           </div>
           <div id="key-removed" class="row">
-            <span class="muted">Removed when you save</span>
+            <span class="settings-help">Removed when you save</span>
             <button id="undo-remove" type="button" class="btn btn-small">Undo</button>
           </div>
           <div id="key-entry" class="row">
             <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the API key" />
             <button id="cancel-key" type="button" class="btn btn-small">Cancel</button>
           </div>
-          <p class="muted">Get a key at aistudio.google.com.</p>
-          <div id="free" class="free">
-            <button id="free-toggle" type="button" class="btn btn-small btn-icon warn" aria-expanded="false" aria-controls="free-note" aria-label="About the free tier">
-              <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
-            </button>
-            <p id="free-note" class="muted" hidden>
-              Rate limit: about 10 requests a minute and 1,000 a day, so Kolly waits about 6 seconds between requests. No Pro models. Privacy: Google may use what you
-              send (file names, images, text) to improve its products, and people may review it. Avoid sensitive files.
-            </p>
-          </div>
         </div>
 
-        <div id="model-field" class="field">
-          <label for="model">Model</label>
-          <div class="row">
-            <select id="model"></select>
-            <button id="load-models" type="button" class="btn">Load models</button>
-          </div>
+        <div id="free" class="settings-row free">
+          <button id="free-toggle" type="button" class="btn btn-small btn-icon warn" aria-expanded="false" aria-controls="free-note" aria-label="About the free tier">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+          </button>
+          <p id="free-note" class="settings-help" hidden>
+            Rate limit: about 10 requests a minute and 1,000 a day, so Kolly waits about 6 seconds between requests. No Pro models. Privacy: Google may use what you
+            send (file names, images, text) to improve its products, and people may review it. Avoid sensitive files.
+          </p>
         </div>
 
-        <div class="row">
+        <div id="model-field" class="settings-row">
+          <label for="model" class="settings-name">Model</label>
+          <select id="model"></select>
+          <button id="load-models" type="button" class="btn btn-small">Load models</button>
+        </div>
+
+        <div class="settings-row">
+          <span id="test-result" class="settings-name settings-help" role="status"></span>
           <button id="test" type="button" class="btn btn-small">Test</button>
-          <span id="test-result" class="muted" role="status"></span>
         </div>
       </div>
       <p id="error" class="error" role="alert" hidden></p>

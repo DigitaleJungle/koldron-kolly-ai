@@ -2,6 +2,7 @@
 let next = 0;
 const waiting = new Map();
 const contextHandlers = [];
+const changedHandlers = [];
 
 addEventListener("message", (event) => {
   if (event.source !== parent || event.data?.koldron !== 1) return;
@@ -9,6 +10,7 @@ addEventListener("message", (event) => {
   if (kind === "context") return contextHandlers.forEach((handler) => handler(context));
   if (kind === "settings") return answerSettings(action, id);
   if (kind === "request") return answerRequest(id, from, message);
+  if (kind === "settings-changed") return changedHandlers.forEach((handler) => handler(event.data.ids));
   if (kind) return; // an event this page doesn't know: never an answer
   waiting.get(id)?.[ok ? 0 : 1](ok ? result : new Error(error));
   waiting.delete(id);
@@ -24,6 +26,11 @@ export function call(name, ...args) {
 
 export function onContext(handler) {
   contextHandlers.push(handler);
+}
+
+/** `handler(ids)` runs when Settings saved declared settings: the ids of those that changed. */
+export function onSettingsChanged(handler) {
+  changedHandlers.push(handler);
 }
 
 // --- A Settings panel: changes wait for the dialog's Save ----------------------------------------------------------
