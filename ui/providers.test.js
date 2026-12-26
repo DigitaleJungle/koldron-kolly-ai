@@ -50,5 +50,7 @@ describe("providers", () => {
     expect(body).toMatchObject({ model: "gpt", store: false, stream: true });
     expect(body.input[0].content.map((c) => c.type)).toEqual(["input_image", "input_file", "input_text"]);
     expect(body.input[0].content[1].file_data).toBe("data:application/pdf;base64,PDF");
+    expect(body.input[0].content[0].detail).toBe("low");
+    expect(chatgptBody("gpt", "hi", [{ image: "IMG", detail: "high" }]).input[0].content[0].detail).toBe("high");
   });
 });

@@ -61,11 +61,12 @@ export function geminiBody(prompt, parts) {
   return { contents: [{ role: "user", parts: out }] };
 }
 
-/** Signed in, the Responses API needs store: false and stream: true, and takes no temperature or token limit. */
+/** Signed in, the Responses API needs store: false and stream: true, and takes no temperature or token limit. An
+ *  image is looked at in low detail, unless its part says `detail: "high"` (text to read). */
 export function chatgptBody(model, prompt, parts) {
   const content = [];
   for (const p of parts) {
-    if (p.image) content.push({ type: "input_image", image_url: `data:image/jpeg;base64,${p.image}`, detail: "low" });
+    if (p.image) content.push({ type: "input_image", image_url: `data:image/jpeg;base64,${p.image}`, detail: p.detail === "high" ? "high" : "low" });
     if (p.pdf) content.push({ type: "input_file", filename: p.fileName ?? "file.pdf", file_data: `data:application/pdf;base64,${p.pdf}` });
   }
   content.push({ type: "input_text", text: prompt });
@@ -124,7 +125,7 @@ export function chatgptError(code, fallback) {
     case "subscription_sharing_user_not_eligible":
       return new AskError("run", "This ChatGPT account can't use its plan in other apps.");
     case "subscription_sharing_unsupported_capability":
-      return new AskError("item", 'ChatGPT sign-in doesn\'t support this. If the Local PDF method sends images, switch to "Filename + PDF text".');
+      return new AskError("item", 'ChatGPT sign-in doesn\'t support this. If the Local PDF method sends images or the file, switch to "Text only".');
     case "subscription_sharing_invalid_user":
       return new AskError("run", `Your ChatGPT session isn't valid any more. Sign in again ${FIX}.`);
     default:
