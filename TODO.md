@@ -155,3 +155,44 @@ Lightweight entries that live only in the background: not in the Catalog, the Ho
 - Search keywords for rules, homebrew or other pack entries: step 1's keywords find them through their own text.
 - Cards in the Catalog or as homebrew.
 - Automatic indexing: indexing is always started by the DM (the job or the Fill in option), never on its own, not even for new or changed PDFs.
+
+## 4. Rewrite (idea, 2026-12-27)
+
+The DM selects text in a notes editor and Kolly rewrites it ("make this more ominous", "shorter"). Spelling and grammar checking is not part of this: that's a separate addon on Koldron's roadmap.
+
+- [ ] Only while the creativity guardrails (section 5) are off.
+- [ ] Work out where the DM asks (the editor or the chat) and which rewrites are offered.
+- [ ] The DM sees the new text before it replaces the old, and can undo it.
+- [ ] Core hook: an addon reads the selected text in Koldron's editor (`RichText.svelte`) and puts text back in its place.
+
+## 5. Creativity guardrails (decided by David 2026-12-27)
+
+A switch, **on by default**. While it's on, Kolly never replaces the DM's creativity: it finds, explains and summarises what exists, and creates nothing. No monsters, entries, homebrew, characters, NPCs, locations, sessions or encounters. While it's off, Kolly may create them. Koldron itself enforces this, not only Kolly.
+
+Today Kolly can't create anything: it has no write permission. **Build the guardrails before Kolly gets its first one.**
+
+### Koldron (core hook; follow the addon-development skill)
+
+- [ ] The switch belongs to the core: kept in Koldron's own settings, not in Kolly's storage, and drawn by the app. No addon call changes it, so Kolly can't switch it off. A missing or unreadable value counts as on.
+- [ ] The core knows which addons are AI, from a field in the manifest (e.g. `ai: true`), so it isn't tied to the id `kolly-ai`.
+- [ ] While it's on, Rust refuses every call from an AI addon that creates or changes the DM's content, whatever its permissions: today `homebrew.*`, `characters.save`, `characters.setPicture`, `world.setPicture`, `packs.install`, `packs.remove` and `packs.putImages`, and every such call added later. One check in one place, on each call, so switching takes effect at once.
+- [ ] A new write call must be refused by default: a test fails when a call isn't marked as reading or writing.
+- [ ] Tests: on refuses each write call, off allows it with the right permission, a missing setting counts as on, an addon can't change the switch.
+- [ ] While it's off, a write call still needs its permission. Calls to create sessions, encounters, NPCs and locations don't exist yet; each needs its own core hook.
+- [ ] Document it in `addons/addons.md` and `docs/SPEC.md`.
+
+### Kolly
+
+- [ ] Read the switch (needs a way to ask the core) and follow it in the chat's prompt (`ui/chat.js`): while it's on, Kolly doesn't invent monsters, NPCs, plots, scenes or read-aloud text, also not as text in the chat. It says why, and offers what exists in the Library instead.
+- [ ] Offer nothing that creates while it's on: Rewrite (section 4) and session drafts (`PLAN.md`, step 3) are hidden.
+- [ ] Other addons: `ask` lets an addon get text from Kolly and save it with its own permissions (Local PDF's has `homebrew`). While it's on, Kolly answers only requests that aren't creative, such as tagging PDFs and reading their text.
+
+### Limits
+
+- The core can block saving, not what the AI writes. Creative text in the chat is held back only by the prompt, which an AI can get wrong, and the DM can always copy text by hand.
+- The core can't tell that text another addon saves came from Kolly. That rests on Kolly's check of `ask`.
+
+### To decide
+
+- [ ] Where the switch is: Settings → Integrations → Kolly AI, drawn by the app, or a section of the core.
+- [ ] PDF tagging also writes names and descriptions for the DM's PDFs. Assumed allowed: it describes what exists.
