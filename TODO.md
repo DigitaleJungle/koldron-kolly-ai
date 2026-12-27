@@ -6,9 +6,9 @@ Changes decided on 2026-12-22. They touch the Local PDF's addon (methods, extrac
 
 Status: built 2026-12-26 (Local PDF's `ai.js`, `aicontent.js`, `aidialog.js`, `settings.js`; Kolly `providers.js` takes `detail: "high"` on an image part). Tests pass. Committed 2026-12-26.
 
-- [ ] Try in the running app: a PDF with text, a scanned PDF (the image step, and what it costs), a PDF over 30 MB.
+- [x] Try Hybrid in the running app. Checked by David 2026-12-26: works as expected.
 
-Differences from the plan below: Hybrid's image step stops once it has 100,000 characters of text, the most a prompt takes (a `shortcut:` until section 2 keeps the text). The card doesn't show which step gave the result.
+Differences from the plan below: Hybrid's image step stops once it has 100,000 characters of text, the most a prompt takes (kept that way for tagging, see section 2). The card doesn't show which step gave the result.
 
 New list: **Filename only**, **Text only**, **Full PDF**, **Hybrid**. Drop "Filename + cover image" (`thumbnail`) and "first 50 pages as images" (`pages`).
 
@@ -30,7 +30,7 @@ Sends the text first. If that doesn't work, it sends the PDF file. If that doesn
 - [x] Batches: the page count and image bytes per batch stay under the providers' request limits (the current 15 MB per request is a starting point). Keep `stopped()` checks between batches.
 - [x] A batch's prompt asks only for the pages' text in reading order, nothing else.
 - [x] The card shows progress per batch ("Reading pages 21–40 of 312").
-- [ ] Keep the joined text (see 2), so a retry or a later run doesn't OCR the same PDF again. Moved to section 2.
+- [x] Keep the joined text, so a retry or a later run doesn't OCR the same PDF again. Built in section 2.
 - [x] Bigger images for this step: about 1200–1500 px wide, and normal detail on ChatGPT instead of `detail: "low"`. Step 1's and other uses keep their own size.
 
 When a step "doesn't work" (as built):
@@ -46,10 +46,22 @@ Decided 2026-12-22: every page in batches, turned into one text; bigger images f
 
 ## 2. Extract once, keep it (Local PDF's)
 
-- [ ] Keep each PDF's text per page in `storage.*File`, keyed by `folders.hash` (MD5), so text and OCR results are made once per file.
-- [ ] Keep OCR results (pages read by the AI because they had no text layer) in the same place.
-- [ ] Reuse it in Text only and Hybrid, and later for search (3).
-- [ ] Then Hybrid's image step reads every page: remove its `shortcut:` that stops at `MAX_TEXT_CHARS` (`readPages` in Local PDF's `ui/aicontent.js`).
+Status: built 2026-12-26 (Local PDF's `pdftext.js`, `aicontent.js`, `store.js`, and the page prompt in `ai.js`). Tests pass. Committed in Local PDF's 1.4.0. Closed by David 2026-12-26.
+
+- [x] Try in the running app: Hybrid or Full PDF on a scanned PDF, then Text only on it (it should work), and what the extra text does to the time and cost.
+
+- [x] Keep each PDF's text per page in `storage.*File`, as `text-<MD5>-<size>.json`: `{ total, layer, ai }`, the text layer and the pages the AI read. The MD5 (`folders.hash`) is remembered with the PDF's details while its size and date don't change.
+- [x] Keep each batch the AI reads as it comes in, so a stopped run goes on from there. An empty answer isn't kept.
+- [x] Reuse it in Text only and Hybrid (text the AI read goes before the text layer), and later for search (3).
+- [x] Scan folders removes the text of PDFs that are gone or changed. A moved PDF keeps it, and so does one in a folder that can't be read.
+
+- [x] Full PDF, and Hybrid's PDF step: for a PDF without enough text, the AI also writes out the text of its first 20 pages in the same answer, after the tags (`PDF_TEXT_PAGES`: the app stops a request after 5 minutes). A cut-off page isn't kept. If that request fails, the PDF is sent once more for the tags only.
+
+Decided 2026-12-26: Hybrid's order stays text, PDF, page images. The AI makes the text along with the PDF file, not a local OCR library (Tesseract.js was tried: feasible, good on a crisp scan, about 5.5 seconds a page, 6-7 MB).
+
+Decided 2026-12-26: tagging still stops reading pages at `MAX_TEXT_CHARS`, since the prompt takes no more. The AI search index (section 3) reads the rest.
+
+When the AI's answer has no usable page lines, the whole batch is kept under its first page, so a card's page number can be up to 9 pages off. The AI can also put two pages under one line: *A Ship in the Mist* sent as a PDF came back with pages 4 and 5 together, so every page after it is one too low and page 17 is empty. Solve this before cards link to pages.
 
 ## 3. AI search (decided 2026-12-23)
 
@@ -60,27 +72,68 @@ Flow:
 2. **Search:** the core search runs them over everything it already finds (rules, homebrew, campaign data, addon entries), including the new `keywords` column.
 3. **Pick:** the AI gets the top ~20–30 hits (name, kind, source, summary), picks the best ones and says why, with links that open them.
 
-Steps 1 and 2 use the same short vocabulary (terrain, mood, role in a scene, theme) plus free words, so a card's keywords and a question's keywords meet. Keep it in one place in Kolly, used by both prompts.
+Steps 1 and 2 of the flow use the same short vocabulary (terrain, mood, role in a scene, theme) plus free words, so a card's keywords and a question's keywords meet. Keep it in one place in Kolly, used by both prompts. (Comes with the cards: rules and homebrew are found by the words in their own text, so the question's prompt has no vocabulary yet.)
+
+### Build order (decided 2026-12-26)
+
+1. **Core hook B**, `search.query`. Built 2026-12-26. Hook A (`keywords`) waits for step 4.
+2. **AI search over rules and homebrew only**, with its switch, from Koldron's search fields. Built 2026-12-26; tests pass, not tried with a real AI yet. Check that the answers are useful before any PDF is indexed.
+3. **Make indexing safe** (Local PDF's and Kolly): see "Before indexing" below.
+4. **PDF cards:** hook A, then the **Fill in** option for a few PDFs. Note the time and cost per book.
+5. **The index job and the Metadata filter**, once the cost per book is known.
 
 ### Enabling (Kolly)
 
-- [ ] A switch **AI search** in Settings → Integrations → Kolly AI, off by default. Declared as a field in `addon.json` if the declared settings allow it.
-- [ ] Kolly's `status` answer gains `search: true|false`. Local PDF's makes cards only while it's on.
+- [x] A switch **AI search** in Settings → Integrations → Kolly AI, off by default (a declared field, under Search).
+- [x] Kolly's `status` answer gains `search: true|false`. Local PDF's makes cards only while it's on.
 - [ ] Off: no cards are made and no AI search is offered. Cards already made are removed, from search and from Local PDF's storage. Switching back on makes them again. The extracted text (section 2) stays.
 - [ ] Privacy: the red (!) note on Gemini's free tier should say that what's sent may be used for training, before cards are made for a library.
 
 ### Core hooks (Koldron, approved 2026-12-23; follow the addon-development skill)
 
-- [ ] **A. `keywords` in `search.setEntries`:** an optional entry field, never shown, found with a very low weight. A fourth FTS5 column in `src-tauri/src/commands/search.rs` (`docs` table), with a weight well below body, e.g. `bm25(docs, 10.0, 3.0, 1.0, 0.2)`. Set a limit (e.g. 2,000 characters) and count it in the 50 MB total. Tests: an entry found by a keyword only ranks below one found by its name or body for the same word. Document it in `addons/addons.md` and `docs/SPEC.md`.
-- [ ] **B. `search.query`:** an addon runs the global search and gets the hits back: kind, pack, source, id, name, summary or detail, and how to open it. Needs a new permission (e.g. `search:read`). It searches what normal search does, campaign-aware (a campaign id or none). The limit on the number of results is in the call. Tests for the permission check. Same docs.
-- [ ] **C. Where the DM asks:** the search screen needs a way into AI search: a core contribution point for an addon, or Kolly's own Library tab or campaign screen with a box. **Open: not decided yet.**
-- [ ] Raise Kolly's and Local PDF's `minApp` to the Koldron version with these hooks.
+- [ ] **A. `keywords` in `search.setEntries`:** an optional entry field, never shown, found with a very low weight. A fourth FTS5 column in `src-tauri/src/commands/search.rs` (`docs` table), with a weight well below body, e.g. `bm25(docs, 10.0, 3.0, 1.0, 0.2)`. Set a limit (e.g. 2,000 characters) and count it in the 50 MB total. Check that this low weight doesn't keep PDF cards out of the top hits AI search gets. Tests: an entry found by a keyword only ranks below one found by its name or body for the same word. Document it in `addons/addons.md` and `docs/SPEC.md`.
+- [x] **B. `search.query`** (built differently, see below): an addon runs the global search and gets the hits back: kind, pack, source, id, name, summary or detail, and how to open it. Needs a new permission (e.g. `search:read`). It searches what normal search does, campaign-aware (a campaign id or none). The limit on the number of results is in the call. Tests for the permission check. Same docs. It also needs:
+  - **Any-word matching.** Normal search needs every word to match (`fts_query` in `search.rs`), so a list of AI keywords would find almost nothing. An option in the call; normal search stays as it is.
+  - **An excerpt per hit.** A hit has no text or summary now, so the AI would pick rules entries mostly by name.
+  - **A way to open a hit.** An addon can only open its own screens now (`ui.openLibrary`, `ui.openCampaignScreen`), not a rules or homebrew entry.
+- [x] **C. Where the DM asks:** in Koldron's own search fields (decided by David 2026-12-26; replaces the Library tab built earlier that day, and `ui.openEntry` with it). The hook: `search` in the manifest (`label`, `icon`, `class`), `search.setVisible`, and the app's request `{ type: "search", … }` to the background page. All search fields have it.
+  - Campaign data (decided by David 2026-12-26): yes, in the campaign's own lists (characters, encounters, locations, NPCs; permission `search:campaign`). The global search still leaves characters out while Kolly's button is on.
+  - As built: `search.query(words, limit, kinds)` (permission `search:read`) always matches any word. Its results are rules, Catalog entries and homebrew only, and no addon entries. **Step 4 must let it return Local PDF's cards.**
+  - Found while building: most monsters have no description, so normal search finds them by name only. `search.query` also looks at their type, size, traits and actions, in an index of its own; normal search is unchanged.
+- [x] Kolly's `minApp` is 1.3.0, the Koldron version with `search.query` (an older app refuses the `search:read` permission).
+- [ ] Raise Local PDF's `minApp` to the Koldron version with hook A.
+
+### Kolly in the search fields (Kolly)
+
+- [x] The button shows while AI search is on and Kolly is ready.
+- [x] Only picks that are among what was sent to the AI.
+- [x] Checked in the real frontend with a stand-in backend and a fake AI: every kind of field, Back, off again.
+- [ ] Try in the running app with a real AI: a monster for a scene, a rules question, a magic item, an NPC; open a pick and go Back; switch AI search off and on.
+
+### The chat (decided by David 2026-12-27)
+
+Built 2026-12-27: `ui/chat.html`, `chatpage.js` (the page), `chat.js` (the conversation and its lookups), `markdown.js` (the answers). In Koldron's new side panel (`panel` in the manifest); replaces the answers on the search screen. Lookups are JSON in the AI's text, not the services' own tool calls: the same for ChatGPT and Gemini.
+
+- [ ] Try in the running app with a real AI, ChatGPT and Gemini: a monster not in the Catalog for a scene of the campaign, a follow-up, a link, Stop.
+- [ ] Keep chats after the app closes.
+- [ ] Links to campaign items in answers (characters, encounters, sessions, locations, NPCs), as Library entries have now. `ui.openEntry` opens only Library entries, so this needs a core hook.
+- [ ] Streaming answers: the text appears as it's written, and Kolly's thinking shows meanwhile. `net.fetch` gives an answer only once it's complete, so this needs a core hook.
+- [ ] Investigate full interaction with DM's Koldron: what should Kolly be able to do inside the application (for example make a homebrew entry from an answer)?
+
+### Before indexing (Local PDF's and Kolly)
+
+- [ ] **Never save the library data from the job.** Each page has its own copy of it and saves all of it (`save` in `ui/store.js`), and `md5Of` saves too, so a background page could overwrite tags edited meanwhile in the Library. The job keeps its MD5s and cards in files of its own (`storage.*File`).
+- [ ] One page sends `search.setEntries`: each call replaces the whole list, so a page without the cards would remove them from search.
+- [ ] **Stop on a connection error.** "Couldn't reach…" is an "item" error now (`request` in Kolly's `ui/background.js`), so without network a job would fail every PDF one by one.
+- [ ] **Retry ChatGPT** when it's busy or rate-limited, as Gemini is (`askChatgpt` tries again only after a 401).
+- [ ] **Right page numbers** (see the end of section 2). Page images: label each with its page number, which needs a `{ text }` part in Kolly's `ask`. Text written out along with a PDF file can't be trusted for page numbers: cards made from it don't link to a page.
 
 ### PDF cards (Local PDF's)
 
 Lightweight entries that live only in the background: not in the Catalog, the Homebrew or the Library list. They are found in normal search and by AI search.
 
 - [ ] Card: `{ name, kind (creature | npc | location | item | other), page, summary (one line), keywords }`, kept per PDF with its extracted text (section 2), keyed by the file's MD5.
+- [ ] First read the pages tagging left out: `readPages` and `readText` in Local PDF's `ui/aicontent.js` stop at `MAX_TEXT_CHARS`, so they need a way to read every page.
 - [ ] Made from the extracted text (section 2), in chunks of N pages per request, asking for JSON. Only while AI search is on. A PDF tagged before gets cards from its kept text, without reading it again.
 - [ ] Each card is a `search.setEntries` entry of Local PDF's: `name`; `summary` the line plus "Book, p. 42"; `keywords`; `state` opening the reader at that page (`{ pdf, page }`, which the reader must accept). It's sent with the PDF entries, in one list. Check the 50,000-entry limit (PDFs plus cards); past it, keep the PDFs and leave out cards (from the oldest books?).
 - [ ] The PDF's own entry also gets `keywords` (from the same run).
@@ -91,7 +144,7 @@ Lightweight entries that live only in the background: not in the Catalog, the Ho
   - New or changed PDFs aren't indexed on their own. They show up in the Metadata filter (below) as not indexed.
   - The job keeps running when Settings closes (a Settings panel's work stops then). So the job runs in a Local PDF's background page (manifest `background`), and Kolly's button asks it: `addons.request("local-pdfs", { type: "index" | "indexStatus" | "stopIndex" })`. Kolly needs the permission `addons:local-pdfs` and `local-pdfs` in its own `KNOWN`. The window's run (2) runs where the window does.
   - Without Local PDF's, Kolly shows no index button (it knows nothing about PDFs). AI search still works over rules and homebrew.
-  - Use the kept text (section 2). A PDF with no kept text is read first, the way Hybrid reads it (text, PDF, page images).
+  - Use the kept text (section 2). Pages with no kept text are read first: the text layer, else page images (the PDF step gives at most the first 20 pages).
   - One PDF after the other. A "run" error (daily limit, signed out) stops the job with its message. An "item" error skips that PDF, which stays not indexed.
 - [ ] **Metadata** filter in the Library's side column: rename "Filter by description" (`library.html`, `data-section="description"`) to **Metadata**, and add a yes/no **Kolly AI search index** (`data-filter`, as `short` and `long` in `ui/filters.js`) next to Short description and Description. It's shown only while Kolly is ready and AI search is on. Update `filters.test.js`.
 - [ ] Trashed or missing PDFs: their cards leave search with them.

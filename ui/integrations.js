@@ -167,6 +167,7 @@ onSettings(async (action) => {
     const { provider, ...own } = draft.settings;
     await call("storage.set", own);
     saved = { settings: { ...draft.settings, provider: saved.settings.provider }, keySaved: !!(await call("secrets.get", GEMINI_KEY)) };
+    askKolly({ type: "settingsChanged" }).catch(() => {}); // only shows or hides the search button
   }
   reset();
   setUnsaved(false);

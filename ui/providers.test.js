@@ -18,6 +18,8 @@ describe("providers", () => {
     expect(geminiError(503, null, "").scope).toBe("item");
     expect(chatgptError("subscription_sharing_usage_limit_exceeded", "x").scope).toBe("run");
     expect(chatgptError("subscription_sharing_unsupported_capability", "x").scope).toBe("item");
+    expect([401, 404, 500].map((status) => chatgptError(undefined, "x", status).scope)).toEqual(["run", "run", "item"]);
+    expect(chatgptError("subscription_sharing_user_not_eligible", "x", 401).message).toContain("can't use its plan"); // the code says more
     expect(() => chosenModel(" ")).toThrow(expect.objectContaining({ scope: "run" }));
   });
 

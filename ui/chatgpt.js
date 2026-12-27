@@ -212,5 +212,7 @@ export async function refreshAccess(call) {
     }
     if (claims.sub !== account.subject) throw new AskError("run", "The refreshed session belongs to another ChatGPT account.");
   }
+  // Signed out meanwhile: keeping the new token would sign in again.
+  if ((await call("secrets.get", REFRESH)) !== refresh) throw new AskError("run", NOT_SIGNED_IN);
   return keepTokens(call, tokens);
 }

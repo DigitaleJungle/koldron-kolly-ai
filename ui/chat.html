@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kolly</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="/_koldron/koldron.css" />
+    <link rel="stylesheet" href="chat.css" />
+    <script type="module" src="chatpage.js"></script>
+  </head>
+  <body>
+    <div id="messages" role="log" aria-label="Conversation" tabindex="0"></div>
+    <form id="form">
+      <p id="step" class="muted" role="status"></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <label for="question" class="sr-only">Your question</label>
+      <textarea id="question" rows="3" placeholder="Ask Kolly…"></textarea>
+      <div class="actions">
+        <button id="new" type="button" class="btn btn-small" hidden>New chat</button>
+        <button id="stop" type="button" class="btn btn-small" hidden>Stop</button>
+        <button id="send" type="submit" class="btn btn-primary btn-small">Send</button>
+      </div>
+    </form>
+  </body>
+</html>

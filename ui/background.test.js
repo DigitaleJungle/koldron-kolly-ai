@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // `settings` as Kolly kept them before the provider was declared: each load carries it over into `declared`.
-const state = vi.hoisted(() => ({ handler: null, answers: [], secrets: new Map(), settings: null, declared: { provider: "chatgpt" }, fetched: [] }));
+const state = vi.hoisted(() => ({ handler: null, answers: [], secrets: new Map(), settings: null, declared: { provider: "chatgpt" }, fetched: [], visible: [], queried: [] }));
 vi.mock("./koldron.js", () => ({
   onRequest: (handler) => (state.handler = handler),
+  onSettingsChanged: () => {},
   call: async (name, ...args) => {
     if (name === "storage.get") return state.settings;
     if (name === "storage.set") return void (state.settings = args[0]);
@@ -11,6 +12,8 @@ vi.mock("./koldron.js", () => ({
     if (name === "settings.set") return void Object.assign(state.declared, args[0]);
     if (name === "secrets.get") return state.secrets.get(args[0]) ?? null;
     if (name === "secrets.set") return void state.secrets.set(args[0], args[1]);
+    if (name === "search.setVisible") return void state.visible.push(args[0]);
+    if (name === "search.query") return state.queried.push(args[0]), [{ kind: "monsters", pack: "srd", source: "SRD", index: "ghast", name: "Ghast", excerpt: "Medium undead" }];
     if (name === "net.fetch") {
       state.fetched.push(args);
       const [status, data] = state.answers.shift();
@@ -71,5 +74,29 @@ describe("Kolly's background page", () => {
     expect(await state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")).toEqual({ text: "hi" });
     expect(tokenCalls()).toBe(2);
     expect(state.fetched.at(-1)[1].headers.Authorization).toBe("Bearer a2");
+  });
+
+  it("shows its search button only while AI search is on and ready, and answers the app's search fields", async () => {
+    const gemini = (text) => [200, { candidates: [{ content: { parts: [{ text }] } }] }];
+    state.settings = { geminiModel: "gemini-flash" };
+    state.declared = { provider: "gemini" };
+    state.secrets.set("gemini-api-key", "k");
+    const shown = async () => (await state.handler({ type: "settingsChanged" }, "kolly-ai"), await vi.waitFor(() => expect(state.visible).toHaveLength(1)), state.visible.pop());
+    state.visible = [];
+    expect(await shown()).toBe(false);
+    state.declared.search = true;
+    expect(await shown()).toBe(true);
+    state.secrets.delete("gemini-api-key");
+    expect(await shown()).toBe(false);
+    state.secrets.set("gemini-api-key", "k");
+
+    state.answers = [gemini('{"words": ["undead"], "kinds": []}'), gemini('{"picks": [{"number": 1, "why": "Fits."}]}')];
+    expect(await state.handler({ type: "search", question: "swamp", kinds: ["monsters"], packsOff: [] }, null)).toMatchObject([{ name: "Ghast" }]);
+    expect(state.queried).toEqual(["undead"]);
+    state.answers = [gemini('{"picks": [{"number": 1, "why": "Fits."}]}')];
+    expect(await state.handler({ type: "search", question: "smith", items: [{ id: "a", name: "Ada", text: "Job: smith" }] }, null)).toEqual(["a"]);
+    state.answers = [[403, { error: { message: "denied" } }]];
+    await expect(state.handler({ type: "search", question: "x", kinds: ["monsters"], packsOff: [] }, null)).rejects.toThrow("API key");
+    await expect(state.handler({ type: "search", question: "x", items: [] }, "local-pdfs")).rejects.toThrow("doesn't know");
   });
 });

@@ -1,12 +1,17 @@
 // Kolly's background page: the one page that makes AI calls. It alone refreshes the ChatGPT access token (a refresh
 // token works once) and keeps the Gemini free tier's pace. It answers `addons.request` messages:
-//   { type: "status" }                  → { provider, model, signedIn, keySaved, ready }
+//   { type: "status" }                  → { provider, model, signedIn, keySaved, ready, search } (`search`: AI search is on)
 //   { type: "models", provider, key? }  → [{ id, name }] (`key`: a Gemini key not saved yet)
 //   { type: "ask", prompt, parts }      → { text } or { error: { scope: "run" | "item", message } }
 //   { type: "sessionChanged" }          → null: the ChatGPT session changed (sign-in, sign-out): forget the access token
-import { call, onRequest } from "./koldron.js";
+//   { type: "settingsChanged" }         → null: the model or the Gemini key was saved
+// And Koldron's own (from null), from a search field with Kolly's button on:
+//   { type: "search", question, kinds, packsOff } → results of `search.query` that fit
+//   { type: "search", question, items }           → the ids of the `items` ({ id, name, text }) that fit
+import { call, onRequest, onSettingsChanged } from "./koldron.js";
 import * as P from "./providers.js";
 import { EXPIRY_MARGIN_MS, REFRESH, refreshAccess } from "./chatgpt.js";
+import { MAX_QUESTION, searchContent, searchItems } from "./search.js";
 import { GEMINI_KEY, loadSettings, modelOf } from "./settings.js";
 
 /** The addons Kolly answers: itself (its Settings panel) and the ones that use it. */
@@ -57,7 +62,7 @@ async function askChatgpt(settings, prompt, parts, retried = false) {
     if (access?.token === token) access = null;
     return askChatgpt(settings, prompt, parts, true);
   }
-  if (status !== 200) throw P.chatgptError(data?.error?.code ?? data?.code, `ChatGPT answered with error ${status}: ${P.errorText(data)}`);
+  if (status !== 200) throw P.chatgptError(data?.error?.code ?? data?.code, `ChatGPT answered with error ${status}: ${P.errorText(data)}`, status);
   return P.chatgptStreamText(raw);
 }
 
@@ -105,7 +110,8 @@ async function status() {
   const keySaved = !!(await call("secrets.get", GEMINI_KEY));
   const model = modelOf(settings);
   const ready = !!model && (settings.provider === "chatgpt" ? signedIn : keySaved);
-  return { provider: settings.provider, model, signedIn, keySaved, ready };
+  const { search } = await call("settings.get");
+  return { provider: settings.provider, model, signedIn, keySaved, ready, search: !!search };
 }
 
 async function models(provider, key) {
@@ -135,7 +141,31 @@ async function ask({ prompt, parts = [] }) {
   }
 }
 
+// --- AI search ---------------------------------------------------------------------------------------------------------
+
+/** Kolly's button in the search fields shows while AI search is on and the AI can be asked. One check at a time, so
+ *  the latest wins. */
+let showing = Promise.resolve();
+function showButton() {
+  showing = showing
+    .then(status)
+    .then(({ search, ready }) => call("search.setVisible", search && ready))
+    .catch(() => {}); // the button stays as it was; searching says what's wrong
+  return showing;
+}
+
+async function search(message) {
+  if (message.question.length > MAX_QUESTION) throw new Error(`A question is at most ${MAX_QUESTION} characters.`);
+  const askText = async (prompt) => {
+    const { text, error } = await ask({ prompt });
+    if (error) throw new Error(error.message);
+    return text;
+  };
+  return message.items ? searchItems(message, askText) : searchContent(message, askText, (...args) => call("search.query", ...args));
+}
+
 onRequest(async (message, from) => {
+  if (from === null && message?.type === "search") return search(message);
   if (!KNOWN.includes(from)) throw new Error(`Kolly doesn't answer the addon "${from}".`);
   switch (message?.type) {
     case "status":
@@ -146,8 +176,15 @@ onRequest(async (message, from) => {
       return ask(message);
     case "sessionChanged":
       access = null;
+      showButton();
+      return null;
+    case "settingsChanged":
+      showButton();
       return null;
     default:
       throw new Error(`Kolly doesn't know the request "${message?.type}".`);
   }
 });
+
+onSettingsChanged(showButton);
+showButton();

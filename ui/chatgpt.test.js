@@ -83,6 +83,11 @@ describe("Sign in with ChatGPT", () => {
     fake.secrets.set(ACCOUNT, JSON.stringify({ clientId: "app1", subject: "u1", email: "" }));
     expect((await refreshAccess(fake.call)).token).toBe("a2");
     expect(fake.secrets.get(REFRESH)).toBe("r2");
+    // Signed out while the refresh was on its way: the new token isn't kept.
+    const leaving = koldron({ callback: () => null, token: () => (leaving.secrets.delete(REFRESH), json(200, { access_token: "a", refresh_token: "r9" })) });
+    leaving.secrets.set(REFRESH, "r1");
+    await expect(refreshAccess(leaving.call)).rejects.toThrow("Not signed in");
+    expect(leaving.secrets.has(REFRESH)).toBe(false);
     fake.secrets.set(REFRESH, "spent");
     await expect(refreshAccess(fake.call)).rejects.toMatchObject({ scope: "run", message: expect.stringContaining("ended") });
     expect(fake.secrets.has(REFRESH)).toBe(false);

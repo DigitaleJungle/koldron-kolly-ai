@@ -1,7 +1,6 @@
 // Asking an AI provider, ported from Masters Companion's `ai.rs` and `ai_call.rs`: request bodies, answer texts,
 // model lists and what an error means. Pure: the background page sends the requests (`net.fetch`).
 
-export const PROVIDERS = ["chatgpt", "gemini", "gemini_free"];
 export const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 export const CHATGPT_BASE = "https://api.openai.com/v1";
 /** The free tier allows about 10 requests a minute: one every 6.5 seconds. */
@@ -115,7 +114,8 @@ export function geminiRetryDelay(data) {
 /** Whether to wait and try a Gemini error again (a rate limit per minute or a busy moment), twice at most. */
 export const geminiRetries = (status, error, attempt) => error.scope === "item" && attempt < 2 && (status === 429 || status >= 500);
 
-export function chatgptError(code, fallback) {
+/** `status`: the answer's, for a code Kolly doesn't know. */
+export function chatgptError(code, fallback, status) {
   switch (code) {
     case "subscription_sharing_usage_limit_exceeded":
       return new AskError("run", "The ChatGPT plan's usage limit for Kolly is reached. Check ChatGPT's Settings → Usage, or try again later.");
@@ -128,7 +128,11 @@ export function chatgptError(code, fallback) {
       return new AskError("item", 'ChatGPT sign-in doesn\'t support this. If the Local PDF method sends images or the file, switch to "Text only".');
     case "subscription_sharing_invalid_user":
       return new AskError("run", `Your ChatGPT session isn't valid any more. Sign in again ${FIX}.`);
+    case "model_not_found":
+      return new AskError("run", `This ChatGPT model isn't available any more. Choose another ${FIX}.`);
     default:
+      if (status === 401) return chatgptError("subscription_sharing_invalid_user"); // refused with a new token too
+      if (status === 404) return chatgptError("model_not_found");
       return new AskError("item", fallback);
   }
 }
