@@ -101,6 +101,7 @@ Steps 1 and 2 of the flow use the same short vocabulary (terrain, mood, role in 
   - As built: `search.query(words, limit, kinds)` (permission `search:read`) always matches any word. Its results are rules, Catalog entries and homebrew only, and no addon entries. **Step 4 must let it return Local PDF's cards.**
   - Found while building: most monsters have no description, so normal search finds them by name only. `search.query` also looks at their type, size, traits and actions, in an index of its own; normal search is unchanged.
 - [x] Kolly's `minApp` is 1.3.0, the Koldron version with `search.query` (an older app refuses the `search:read` permission).
+- [x] Kolly's `minApp` is 1.6.0, the Koldron version with the manifest's `style` (an older app refuses the field). The search field's look is in `ui/app.css`.
 - [ ] Raise Local PDF's `minApp` to the Koldron version with hook A.
 
 ### Kolly in the search fields (Kolly)

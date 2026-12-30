@@ -1,0 +1,75 @@
+/* Kolly in Koldron's own window (the manifest's `style`): a search field with Kolly's button, in the icon's colours while
+   it's on (.kolly-search). */
+:root {
+  --kolly-green: #a8bf5f;
+  --kolly-purple: #301342; /* also the text: 7.9:1 on the green */
+  --kolly-grow: 350ms ease-in-out;
+}
+
+/* How far the green reaches from the button; registered, so it can move. */
+@property --kolly-reach {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.search-field[data-addon="kolly-ai"] > .box {
+  display: flex; /* exactly as high as the field, for the outline over it */
+}
+
+/* A circle around the button's middle; also while it's off, so it shrinks back. */
+.search-field[data-addon="kolly-ai"] > .box > input {
+  background-image: radial-gradient(
+    circle farthest-corner at calc(100% - var(--space-1) - var(--control-height-sm) / 2) 50%,
+    var(--kolly-green) var(--kolly-reach),
+    transparent var(--kolly-reach)
+  );
+  transition:
+    --kolly-reach var(--kolly-grow),
+    color var(--kolly-grow),
+    border-color var(--duration-hover) var(--ease-hover);
+}
+
+.search-field[data-addon="kolly-ai"] > .box > .ti-search,
+.search-field[data-addon="kolly-ai"] > .box > input::placeholder {
+  transition: color var(--kolly-grow);
+}
+
+/* The outline, over the field: a thicker border of its own would move the text. */
+.search-field[data-addon="kolly-ai"] > .box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--kolly-purple);
+  border-radius: var(--radius-md);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-hover) var(--ease-hover);
+}
+
+.search-field.kolly-search[data-addon="kolly-ai"] > .box > input {
+  --kolly-reach: 100%;
+  color-scheme: light; /* the clear button, dark on the green in both themes */
+  border-color: var(--kolly-purple);
+  color: var(--kolly-purple);
+}
+
+.search-field.kolly-search[data-addon="kolly-ai"] > .box::after {
+  opacity: 1;
+}
+
+.search-field.kolly-search[data-addon="kolly-ai"] > .box > input::placeholder,
+.search-field.kolly-search[data-addon="kolly-ai"] > .box > .ti-search {
+  color: var(--kolly-purple);
+}
+
+/* Only the icon's colours come up, no square behind it. */
+.search-field[data-addon="kolly-ai"] > .box > .mode:hover {
+  background: none;
+}
+
+:root[data-motion="reduce"] .search-field[data-addon="kolly-ai"] > .box::after,
+:root[data-motion="reduce"] .search-field[data-addon="kolly-ai"] > .box > :is(input, .ti-search),
+:root[data-motion="reduce"] .search-field[data-addon="kolly-ai"] > .box > input::placeholder {
+  transition: none;
+}
