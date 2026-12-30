@@ -113,11 +113,19 @@ Steps 1 and 2 of the flow use the same short vocabulary (terrain, mood, role in 
 
 ### The chat (decided by David 2026-12-27)
 
-Built 2026-12-27: `ui/chat.html`, `chatpage.js` (the page), `chat.js` (the conversation and its lookups), `markdown.js` (the answers). In Koldron's new side panel (`panel` in the manifest); replaces the answers on the search screen. Lookups are JSON in the AI's text, not the services' own tool calls: the same for ChatGPT and Gemini.
+Built 2026-12-27: `ui/chat.html`, `chatpage.js` (the page), `chat.js` (the conversation and its lookups), `markdown.js` (the answers). In the popup under Koldron's global search (`search.entry` in the manifest; a side panel until 2026-12-30); replaces the answers on the search screen. Lookups are JSON in the AI's text, not the services' own tool calls: the same for ChatGPT and Gemini.
 
 - [ ] Try in the running app with a real AI, ChatGPT and Gemini: a monster not in the Catalog for a scene of the campaign, a follow-up, a link, Stop.
-- [ ] Keep chats after the app closes.
-- [ ] Links to campaign items in answers (characters, encounters, sessions, locations, NPCs), as Library entries have now. `ui.openEntry` opens only Library entries, so this needs a core hook.
+- [x] What Kolly may look in while no campaign is open, behind a settings icon (`ui/sources.js`; decided by David 2026-12-30): the rules, the PDFs with their pages (Local PDF's `ui/lookup.js`, read without AI when Kolly asks), and per campaign its sessions, characters, encounters and LegendKeeper pages (LegendKeeper's `ui/lookup.js`; only for a campaign linked to a world).
+- [ ] The options inside a campaign.
+- [x] Open a PDF at its page from an answer, and LegendKeeper pages.
+- [x] Raise Kolly's `minApp` to 1.7.0, whose `ui.openEntry` opens campaign items and addon places, and that has `ui.openSearch` and `ui.setBadge`.
+- [x] Keep chats after the app closes: **Remember chats** behind the settings icon (off at first), and a list of the previous chats (`ui/chats.js`).
+- [x] Delete a kept chat, from the list.
+- [x] Edit a question, ask it again, and go through its versions (`ui/versions.js`).
+- [ ] Encrypt the kept chats (future plan). They're plain files on the device now (`chat-<id>.json`) and can hold a DM's secrets. **Depends on** an account tied to the addon, which doesn't exist yet: the key belongs to it.
+- [x] Links to characters, encounters and sessions in answers.
+- [ ] Links to locations and NPCs in answers: they have no address in Koldron yet.
 - [ ] Streaming answers: the text appears as it's written, and Kolly's thinking shows meanwhile. `net.fetch` gives an answer only once it's complete, so this needs a core hook.
 - [ ] Investigate full interaction with DM's Koldron: what should Kolly be able to do inside the application (for example make a homebrew entry from an answer)?
 

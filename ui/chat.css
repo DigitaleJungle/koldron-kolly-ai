@@ -1,4 +1,4 @@
-/* The chat in Koldron's side panel; the rest of its look is the app's (/_koldron/koldron.css). */
+/* The chat in the popup under Koldron's global search; the rest of its look is the app's (/_koldron/koldron.css). */
 html,
 body {
   height: 100%;
@@ -9,15 +9,24 @@ body {
   flex-direction: column;
 }
 
-#messages {
+#messages,
+#sources,
+#chats {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+#list {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-4);
-  overflow-y: auto;
-  overflow-wrap: anywhere;
+}
+
+#list:empty {
+  padding: 0;
 }
 
 #messages:focus-visible {
@@ -32,11 +41,47 @@ body {
 
 .dm {
   align-self: flex-end;
+  align-items: flex-end;
+  gap: var(--space-1);
   max-width: 85%;
+}
+
+.bubble {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);
   white-space: pre-wrap;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.tools .btn {
+  color: inherit;
+}
+
+/* One question at a time; the room stays, so nothing jumps. */
+.busy .tools {
+  visibility: hidden;
+}
+
+.tools .btn:disabled {
+  opacity: 0.4;
+}
+
+.dm.editing {
+  gap: var(--space-2);
+  width: 85%;
+}
+
+.editing textarea {
+  width: 100%;
+  max-height: 40vh;
+  field-sizing: content;
 }
 
 .message p,
@@ -59,7 +104,7 @@ body {
   margin-top: var(--space-1);
 }
 
-/* A Library entry: opens it beside the chat. */
+/* A link: opens it, and closes the popup. */
 .entry {
   display: inline;
   padding: 0;
@@ -71,32 +116,169 @@ body {
   cursor: pointer;
 }
 
-form#form {
+#header {
   flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: var(--border-width) solid var(--color-border);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+#settings,
+#history,
+#previous .btn-icon,
+.tools .btn {
+  border-color: transparent;
+}
+
+#settings:not(:hover),
+#history:not(:hover),
+#previous .btn-icon:not(:hover),
+.tools .btn:is(:not(:hover), :disabled) {
+  background: none;
+}
+
+/* What it opens is shown: as on hover. */
+#header [aria-expanded="true"] {
+  background: var(--color-surface-sunken);
+}
+
+/* While Kolly works the text appears from left to right, stays a while and fades, then the next one does (chatpage.js);
+   a light passes over it. */
+#step.working {
+  min-width: 15em; /* the link after it stays in place */
+}
+
+#step.working span {
+  display: inline-block;
+  background: linear-gradient(90deg, var(--color-text-muted) 40%, var(--color-text) 50%, var(--color-text-muted) 60%) 0 0 / 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation:
+    shine 2.5s linear infinite,
+    appear 4s ease-out both;
+}
+
+@keyframes appear {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  10% {
+    clip-path: inset(0);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0);
+    opacity: 0;
+  }
+}
+
+@keyframes shine {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+:root[data-motion="reduce"] #step.working span {
+  background: none;
+  color: var(--color-text-muted);
+  animation: none;
+}
+
+#classic {
+  font-size: var(--text-sm);
+}
+
+#classic[hidden] {
+  display: none;
 }
 
 #step:empty {
   display: none;
 }
 
-#question {
-  width: 100%;
-  resize: none;
-}
-
 .actions {
   display: flex;
   gap: var(--space-2);
-}
-
-#new {
-  margin-right: auto;
-}
-
-#stop,
-#send {
   margin-left: auto;
+}
+
+#choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+#previous {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+#more {
+  display: flex;
+  margin: 0 auto var(--space-3);
+}
+
+#more[hidden] {
+  display: none;
+}
+
+#previous li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+#previous .chat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+#previous .chat:hover {
+  background: var(--color-surface-sunken);
+}
+
+#previous .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#previous p {
+  padding: var(--space-2);
+}
+
+#choices .settings-row {
+  display: flex; /* a whole row to click */
+  flex-wrap: wrap; /* a campaign's buttons go under its name in a narrow popup */
+  justify-content: space-between;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Filled, as Local PDF's pressed chips are: the app's soft fill for a pressed .btn is too faint here. */
+.toggles .btn[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
 }

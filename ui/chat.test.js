@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asText, converse, lookUp, readLookups } from "./chat.js";
+import { asText, chatPrompt, converse, lookUp, placeOf, readAnswer, readLookups } from "./chat.js";
 import { blocks, inline } from "./markdown.js";
 
 const hit = (name, kind = "monsters", pack = "srd") => ({ kind, pack, source: pack.toUpperCase(), index: name.toLowerCase().replace(/ /g, "-"), name, excerpt: `About ${name}` });
@@ -31,23 +31,37 @@ const run = (c, answers, extra = {}) => {
 describe("the chat", () => {
   it("runs the lookups the AI asks for, gives it their results, and returns its answer", async () => {
     const c = chat({ history: [{ from: "dm", text: "Hi" }, { from: "kolly", text: "Hello" }] });
-    const { answer, prompts, steps } = await run(c, ['Let me look.\n```json\n{"lookups": [{"do": "have", "names": ["Ghast", "Bodak"]}, {"do": "campaign", "what": "sessions"}]}\n```', " Try a **Bodak**. "]);
+    const { answer, prompts, steps } = await run(c, ['Let me look.\n```json\n{"lookups": [{"do": "have", "names": ["Ghast", "Bodak"]}, {"do": "campaign", "what": "sessions"}]}\n```', "ANSWER:\n Try a **Bodak**. "]);
     expect(answer).toBe("Try a **Bodak**.");
     expect(prompts[0]).toContain("DM: Hi\n\nKolly: Hello\n\nDM: a monster I don't have");
     expect(prompts[1]).toContain("- Ghast: yes, Ghast [monsters/srd/ghast]\n- Bodak: no");
     expect(prompts[1]).toContain("Session 3: The mill");
-    expect(steps).toEqual(["Thinking…", "Checking what you have…", "Reading your sessions…", "Thinking…"]);
-    expect([...c.refs.keys()]).toEqual(["monsters/srd/ghast"]);
+    expect(steps).toEqual(["Kolly is thinking…", "Kolly is checking what you have…", "Kolly is reading your sessions…", "Kolly is thinking…"]);
+    expect([...c.refs.keys()]).toEqual(["monsters/srd/ghast", "sessions/c1/s"]);
+    expect(prompts[1]).toContain("- sessions/c1/s: Session 3");
+    expect(placeOf(c.refs, "koldron:sessions/c1/s")).toMatchObject({ kind: "sessions", campaign: "c1", index: "s" });
+    expect(placeOf(c.refs, "koldron:sessions/c1/other")).toBeUndefined();
   });
 
   it("answers after the last round at most, goes on after a failed or unreadable lookup, and stops when asked", async () => {
     const again = '{"lookups": [{"do": "search", "words": "ape"}]}';
     await expect(run(chat(), Array(9).fill(again))).rejects.toThrow("more specific");
-    const { prompts } = await run(chat(), ['{"lookups": [oops]}', '{"lookups": [{"do": "read", "refs": ["monsters/srd/nope"]}, {"do": "dance"}]}', "Done"]);
+    const { prompts } = await run(chat(), ['{"lookups": [oops]}', '{"lookups": [{"do": "read", "refs": ["monsters/srd/nope"]}, {"do": "dance"}]}', "ANSWER: Done"]);
     expect(prompts[1]).toContain("couldn't be read");
     expect(prompts[2]).toContain("not a ref from a lookup");
     expect(prompts[2]).toContain('no lookup "dance"');
     expect((await run(chat(), ["Answer"], { stopped: () => true })).answer).toBeNull();
+  });
+
+  it("sends the AI back when it only announces a lookup or says nothing", async () => {
+    const { answer, prompts } = await run(chat(), ["I need to read the page first.", "", "ANSWER:\nThe flood."]);
+    expect(answer).toBe("The flood.");
+    expect(prompts[1]).toContain('Your last reply was "I need to read the page first."');
+    expect(prompts[2]).toContain("Your last reply was empty");
+    expect((await run(chat(), Array(3).fill("Unmarked"))).answer).toBe("Unmarked");
+    await expect(run(chat(), Array(3).fill(""))).rejects.toThrow("empty answer");
+    expect(readAnswer("Sure.\n**ANSWER:** Yes")).toBe("Yes");
+    expect(readAnswer("The ANSWER: no")).toBeNull();
   });
 
   it("tells an exact name from a similar one, and what's switched off for the campaign", async () => {
@@ -72,6 +86,77 @@ describe("the chat", () => {
     expect(asText({ hp: 0, tags: [], note: null }, new Map())).toBe("hp: 0");
   });
 
+  it("outside a campaign reads only the chosen ones, by name when there are more", async () => {
+    const campaigns = [{ id: "c1", name: "The Mill", parts: ["sessions"] }, { id: "c2", name: "The Sea", parts: ["characters", "npcs"] }];
+    const c = { ...chat({ campaign: null, campaigns }), ...koldron() };
+    expect(await lookUp({ do: "campaign", what: "npcs" }, c, 9999)).toBe('"campaign" is one of: The Mill, The Sea.');
+    expect(c.calls).toEqual([]);
+    expect(await lookUp({ do: "campaign", campaign: "the sea", what: "npcs", names: ["Ada"] }, c, 9999)).toContain("Miller");
+    expect(c.calls.every(([, id]) => id === "c2")).toBe(true);
+    expect(chatPrompt(c, [], false)).toContain('campaigns of the DM, only what\'s listed for each: "The Mill" (sessions), "The Sea" (characters, NPCs)');
+  });
+
+  it("reads only the chosen parts of a campaign", async () => {
+    const c = { ...chat({ campaign: null, campaigns: [{ id: "c1", name: "The Mill", parts: ["sessions"] }] }), ...koldron() };
+    for (const lookup of [{ do: "campaign", what: "characters" }, { do: "campaign", what: "npcs" }, { do: "lore", words: "mill" }, { do: "readLore", id: "p" }]) {
+      expect(await lookUp(lookup, c, 9999)).toBe("The DM has switched this off.");
+    }
+    expect(c.calls).toEqual([]);
+    expect(await lookUp({ do: "campaign", what: "sessions" }, c, 9999)).toContain("Session 3: The mill");
+    const prompt = chatPrompt(c, [], false);
+    expect(prompt).toContain('"what": sessions. ');
+    expect(prompt).not.toContain('"lore"');
+  });
+
+  it("finds and reads a campaign's LegendKeeper pages", async () => {
+    const asked = [];
+    const call = async (name, addon, m) => {
+      asked.push([name, addon, m.type, m.campaign]);
+      return m.type === "find" ? (m.words === "story" ? [] : [{ id: "p1", name: "Old Mill", tags: ["Location"], excerpt: "a cellar" }]) : { name: "Old Mill", text: "The wheel creaks." };
+    };
+    const c = { ...chat({ campaign: null, campaigns: [{ id: "c1", name: "The Mill", parts: ["legendkeeper"] }] }), call };
+    const prompt = chatPrompt(c, [], false);
+    expect(prompt).toContain('{"do": "lore", "campaign": "The Mill"');
+    expect(prompt).not.toContain('"do": "campaign"');
+    expect(await lookUp({ do: "lore", words: "mill" }, c, 9999)).toBe("- lore/c1/p1: Old Mill [Location]. …a cellar…");
+    expect(await lookUp({ do: "readLore", ref: "lore/c1/p1" }, c, 9999)).toBe("lore/c1/p1: Old Mill\nThe wheel creaks.");
+    expect(placeOf(c.refs, "koldron:lore/c1/p1")).toMatchObject({ kind: "addon:legendkeeper", campaign: "c1", state: "p=p1" });
+    expect(asked).toEqual([["addons.request", "legendkeeper", "find", "c1"], ["addons.request", "legendkeeper", "read", "c1"]]);
+    expect(await lookUp({ do: "lore", words: "story" }, c, 9999)).toBe("No page has those words. The pages are:\n- lore/c1/p1: Old Mill [Location]. …a cellar…");
+    const inside = { ...chat({ lore: true }), call };
+    expect(chatPrompt(inside, [], false)).toContain('{"do": "lore", "words"');
+    expect(await lookUp({ do: "lore", words: "mill" }, inside, 9999)).toContain("Old Mill");
+    expect(await lookUp({ do: "lore", words: "mill" }, { ...inside, lore: false }, 9999)).toBe("The DM has switched this off.");
+  });
+
+  it("looks nothing up in what the DM switched off, and doesn't offer it", async () => {
+    const c = { ...chat({ campaign: null, rules: false }), ...koldron() };
+    for (const lookup of [{ do: "search", words: "ape" }, { do: "have", names: ["Ape"] }, { do: "read", refs: [] }, { do: "pdfs", words: "ape" }, { do: "readPdf", id: "x" }]) {
+      expect(await lookUp(lookup, c, 9999)).toBe("The DM has switched this off.");
+    }
+    expect(c.calls).toEqual([]);
+    expect(chatPrompt(c, [], false)).not.toContain('"do"');
+  });
+
+  it("finds and reads PDFs through Local PDF's", async () => {
+    const asked = [];
+    const call = async (name, addon, m) => {
+      asked.push([name, addon, m.type]);
+      return m.type === "find"
+        ? [{ id: "p1", name: "Mill", tags: ["undead"], summary: "Spooky.", state: "S", textRead: true, pages: [{ page: 3, excerpt: "a specter", state: "S3" }] }, { id: "p2", name: "Sea", tags: [], summary: "", textRead: false, pages: [] }]
+        : { name: "Mill", state: "S", total: 9, pages: [{ page: 3, text: "A specter.", state: "S3" }], scanned: m.id === "scan" };
+    };
+    const c = { ...chat({ campaign: null, pdfs: true }), call };
+    expect(chatPrompt(c, [], false)).toContain('"do": "readPdf"');
+    expect(await lookUp({ do: "pdfs", words: "mill" }, c, 9999)).toBe("- pdf/p1: Mill [undead]. Spooky.\n  page 3 [pdf/p1/3]: …a specter…\n- pdf/p2: Sea.  (not read yet)");
+    expect(placeOf(c.refs, "koldron:pdf/p1/3")).toEqual({ kind: "addon:local-pdfs", state: "S3", name: "Mill" });
+    expect(placeOf(c.refs, "koldron:pdf/p1/8")).toMatchObject({ state: "S" }); // a page that wasn't looked up
+    expect(placeOf(c.refs, "koldron:pdf/p2")).toBeUndefined(); // no state from an older Local PDF's
+    expect(await lookUp({ do: "readPdf", ref: "pdf/p1", words: "specter" }, c, 9999)).toBe("pdf/p1: Mill (9 pages)\n--- page 3 [pdf/p1/3] ---\nA specter.");
+    expect(await lookUp({ do: "readPdf", ref: "pdf/scan" }, c, 9999)).toContain("probably scanned");
+    expect(asked[0]).toEqual(["addons.request", "local-pdfs", "find"]);
+  });
+
   it("takes only lookups as lookups", () => {
     expect(readLookups("Use {braces} freely.")).toBeNull();
     expect(readLookups('{ "lookups": "x" }')).toEqual([]);
@@ -90,6 +175,7 @@ describe("an answer's Markdown", () => {
       { tag: "code", inside: ["2d6"] },
       ".",
     ]);
+    expect(inline("[Mill [v2]](koldron:pdf/a/3)")).toEqual([{ tag: "a", href: "koldron:pdf/a/3", inside: ["Mill [v2]"] }]);
     expect(inline("2 * 3 * 4 and snake_case_name <b>x</b>")).toEqual(["2 * 3 * 4 and snake_case_name <b>x</b>"]);
   });
 

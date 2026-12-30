@@ -2,8 +2,8 @@
   "api": 1,
   "id": "kolly-ai",
   "name": "Kolly",
-  "version": "0.2.1",
-  "minApp": "1.6.0",
+  "version": "0.3.0",
+  "minApp": "1.7.0",
   "license": "MPL-2.0",
   "github": "https://github.com/DigitaleJungle/koldron-kolly-ai",
   "permissions": [
@@ -12,6 +12,10 @@
     "search:read",
     "search:campaign",
     "campaign:read",
+    "campaigns:read",
+    "campaigns:content",
+    "addons:local-pdfs",
+    "addons:legendkeeper",
     "net:auth.openai.com",
     "net:api.openai.com",
     "net:generativelanguage.googleapis.com",
@@ -61,17 +65,24 @@
             "default": false
           }
         ]
+      },
+      {
+        "label": "Chat",
+        "fields": [
+          {
+            "id": "remember",
+            "type": "switch",
+            "label": "Remember chats",
+            "default": false
+          }
+        ]
       }
     ]
   },
   "search": {
     "label": "Ask Kolly",
     "icon": "ui/kolly.svg",
-    "class": "kolly-search"
-  },
-  "panel": {
-    "label": "Kolly",
-    "icon": "message-chatbot",
+    "class": "kolly-search",
     "entry": "ui/chat.html"
   },
   "background": "ui/background.html",

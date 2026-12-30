@@ -1,4 +1,4 @@
-// Kolly's settings: the provider is a declared setting (`settings.*`, Settings → Integrations draws it); the rest is in
+// Kolly's settings: the provider, AI search and Remember chats are declared settings (`settings.*`, Settings → Integrations draws them); the rest is in
 // `storage.*`: `{ chatgptModel, geminiModel }`. The Gemini key is a secret.
 export const DEFAULTS = { provider: "chatgpt", chatgptModel: "", geminiModel: "" };
 export const GEMINI_KEY = "gemini-api-key";

@@ -1,6 +1,6 @@
 // The little Markdown the AI answers with, as page elements. Text only ever becomes text: no HTML from an answer runs.
 
-const INLINE = /\*\*(?=\S)(.+?)(?<=\S)\*\*|(?<!\w)[*_](?=\S)(.+?)(?<=\S)[*_](?!\w)|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/;
+const INLINE = /\*\*(?=\S)(.+?)(?<=\S)\*\*|(?<!\w)[*_](?=\S)(.+?)(?<=\S)[*_](?!\w)|`([^`]+)`|\[((?:[^[\]]|\[[^[\]]*\])+)\]\(([^)\s]+)\)/;
 
 /** Text as a list of strings and `{ tag: "strong" | "em" | "code" | "a", href?, inside }`. */
 export function inline(text) {
