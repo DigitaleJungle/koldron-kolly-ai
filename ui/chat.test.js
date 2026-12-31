@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asText, chatPrompt, converse, lookUp, placeOf, readAnswer, readLookups } from "./chat.js";
+import { asText, chatPrompt, converse, lookUp, pdfCards, placeOf, readAnswer, readLookups } from "./chat.js";
 import { blocks, inline } from "./markdown.js";
 
 const hit = (name, kind = "monsters", pack = "srd") => ({ kind, pack, source: pack.toUpperCase(), index: name.toLowerCase().replace(/ /g, "-"), name, excerpt: `About ${name}` });
@@ -217,12 +217,26 @@ describe("the chat", () => {
     const c = { ...chat({ campaign: null, pdfs: true }), call };
     expect(chatPrompt(c, [], false)).toContain('"do": "readPdf"');
     expect(await lookUp({ do: "pdfs", words: "mill" }, c, 9999)).toBe("- pdf/p1: Mill [undead]. Spooky.\n  page 3 [pdf/p1/3]: …a specter…\n- pdf/p2: Sea.  (not read yet)");
-    expect(placeOf(c.refs, "koldron:pdf/p1/3")).toEqual({ kind: "addon:local-pdfs", state: "S3", name: "Mill" });
+    expect(placeOf(c.refs, "koldron:pdf/p1/3")).toMatchObject({ kind: "addon:local-pdfs", state: "S3", name: "Mill" });
     expect(placeOf(c.refs, "koldron:pdf/p1/8")).toMatchObject({ state: "S" }); // a page that wasn't looked up
     expect(placeOf(c.refs, "koldron:pdf/p2")).toBeUndefined(); // no state from an older Local PDF's
     expect(await lookUp({ do: "readPdf", ref: "pdf/p1", words: "specter" }, c, 9999)).toBe("pdf/p1: Mill (9 pages)\n--- page 3 [pdf/p1/3] ---\nA specter.");
     expect(await lookUp({ do: "readPdf", ref: "pdf/scan" }, c, 9999)).toContain("probably scanned");
     expect(asked[0]).toEqual(["addons.request", "local-pdfs", "find"]);
+  });
+
+  it("shows a card for each thing of a PDF an answer links, the most precise one", async () => {
+    const vane = { id: 4, name: "Vane", kind: "NPC", page: 3, summary: "A captain.", state: "S3" };
+    const call = async (name, addon, m) => (m.type === "find" ? [{ id: "p1", name: "Sea", tags: [], summary: "Salt.", state: "S", textRead: true, pages: [3, 5].map((page) => ({ page, excerpt: "x", state: `S${page}` })), entries: [vane] }] : null);
+    const c = { ...chat({ campaign: null, pdfs: true }), call };
+    expect(await lookUp({ do: "pdfs", words: "sea" }, c, 9999)).toContain("entry [pdf/p1/entry-4]: Vane (NPC, page 3). A captain.");
+    c.refs.set("monsters/srd/ghast", hit("Ghast"));
+    const of = (...hrefs) => pdfCards(c.refs, hrefs.map((h) => `koldron:${h}`)).map(({ title, about, summary }) => [title, about.join(" · "), summary]);
+    const card = ["Vane", "NPC · Sea · Page 3", "A captain."];
+    expect(of("pdf/p1", "monsters/srd/ghast", "pdf/nope/2")).toEqual([["Sea", "PDF", "Salt."]]);
+    expect(of("pdf/p1", "pdf/p1/3", "pdf/p1/entry-4", "pdf/p1/5", "pdf/p1/entry-4")).toEqual([card, ["Sea", "PDF · Page 5", "Salt."]]);
+    expect(of("pdf/p1/77")).toEqual([["Sea", "PDF", "Salt."]]); // a page that wasn't looked up
+    expect(pdfCards(c.refs, ["koldron:pdf/p1/entry-4"])[0].hit).toMatchObject({ kind: "addon:local-pdfs", state: "S3" });
   });
 
   it("takes only lookups as lookups", () => {

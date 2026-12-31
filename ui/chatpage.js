@@ -1,7 +1,7 @@
 // The chat in the popup under Koldron's global search, where the questions are typed. The app keeps this page loaded
 // after the first one, so the conversation stays until New chat or the app closes; with Remember chats on it's also kept
 // (chats.js). Its AI requests go through Kolly's background page.
-import { converse, placeOf, THINKING } from "./chat.js";
+import { converse, pdfCards, placeOf, THINKING } from "./chat.js";
 import { deleteChat, listChats, readChats, saveChat } from "./chats.js";
 import { askKolly, call, onContext, onSettingsChanged } from "./koldron.js";
 import { render } from "./markdown.js";
@@ -32,6 +32,24 @@ const linkOf = (href) => {
   const hit = placeOf(refs, href);
   return hit ? () => call("ui.openEntry", hit).catch(showError) : null;
 };
+
+/** An answer as elements, with a card under it for each PDF, page or index entry of a PDF it links; pressing one opens it. */
+function answerNodes(text) {
+  const hrefs = [];
+  const nodes = render(text, (href) => (hrefs.push(href), linkOf(href)));
+  const cards = pdfCards(refs, hrefs);
+  if (!cards.length) return nodes;
+  const list = Object.assign(document.createElement("ul"), { className: "pdf-cards", ariaLabel: "From your PDFs" });
+  for (const { title, about, summary, hit } of cards) {
+    const span = (className, textContent) => Object.assign(document.createElement("span"), { className, textContent });
+    const button = Object.assign(document.createElement("button"), { type: "button", onclick: () => call("ui.openEntry", hit).catch(showError) });
+    button.append(span("title", title), span("muted", about.join(" · ")), ...(summary ? [span("summary", summary)] : []));
+    const item = document.createElement("li");
+    item.append(button);
+    list.append(item);
+  }
+  return [...nodes, list];
+}
 
 /** The popup is as high as the conversation; Koldron keeps it inside the window, and #messages then scrolls. Said at
  *  every change: the webview may hold a ResizeObserver back while the popup is closed. */
@@ -186,7 +204,7 @@ function editQuestion(node, text, again) {
 /** Draws the conversation afresh, up to the message at `end`. */
 function draw(end = history.length) {
   $("list").replaceChildren();
-  history.slice(0, end).forEach(({ from, text }, i) => (from === "dm" ? addQuestion(text, i, versionsOf(history, i)) : add(from, render(text, linkOf))));
+  history.slice(0, end).forEach(({ from, text }, i) => (from === "dm" ? addQuestion(text, i, versionsOf(history, i)) : add(from, answerNodes(text))));
 }
 
 async function ask(prompt) {
@@ -225,7 +243,7 @@ async function send(text, at = null) {
     const said = [{ from: "dm", text }, { from: "kolly", text: answer }];
     history = at === null ? [...history, ...said] : addVersion(history, at, said);
     current = null;
-    add("kolly", render(answer, linkOf));
+    add("kolly", answerNodes(answer));
     update();
     tellReady();
     keepChat();

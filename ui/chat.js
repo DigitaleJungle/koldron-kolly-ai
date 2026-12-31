@@ -4,6 +4,7 @@
 // `campaigns` (the chosen `parts` of each; only the open one while `campaign`, its id, is given). Lookups are JSON in its
 // answer's text, so they work the same with every AI service. Nothing here draws; the page gives `ask` (a prompt to the AI) and `call` (Koldron).
 import { KINDS } from "./search.js";
+import { VOCABULARY } from "./vocabulary.js";
 
 /** AI requests for one question at most; the last has to be the answer. */
 const ROUNDS = 7;
@@ -35,6 +36,28 @@ export function placeOf(refs, href) {
   return refs.get(ref) ?? refs.get(ref.replace(/^(pdf\/[^/]+)\/.*$/, "$1"));
 }
 
+const PDFS = "addon:local-pdfs";
+
+/** The cards under an answer with these links: what it names of the DM's PDFs, each once, in order:
+ *  `[{ title, about: [text], summary, hit }]`. A PDF gets one of its own only when none of its pages or index entries is named,
+ *  and a page only when no entry on it is. */
+export function pdfCards(refs, hrefs) {
+  const found = new Map();
+  for (const href of hrefs) {
+    const hit = placeOf(refs, href);
+    if (hit?.kind !== PDFS) continue;
+    const ref = href.replace(/^koldron:/, "");
+    const [, id, at] = ref.split("/");
+    const page = hit.type ? hit.page : refs.has(ref) ? Number(at) || null : null;
+    found.set(`${id} ${hit.type ? at : page}`, { id, page, hit });
+  }
+  const all = [...found.values()];
+  const better = (c) => (o) => o.id === c.id && (c.page ? o.hit.type && o.page === c.page : o.page || o.hit.type);
+  return all
+    .filter((c) => c.hit.type || !all.some(better(c)))
+    .map(({ page, hit }) => ({ title: hit.name, about: [hit.type ?? "PDF", hit.book, page && `Page ${page}`].filter(Boolean), summary: hit.summary ?? "", hit }));
+}
+
 const refOf = (h) => `${h.kind}/${h.pack}/${h.index}`;
 const strings = (list) => (Array.isArray(list) ? list.filter((s) => typeof s === "string" && s.trim()) : []);
 const plainName = (name) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -45,7 +68,7 @@ const RULE_LOOKUPS = `
 - {"do": "read", "refs": ["monsters/srd/ghast"]}: whole entries, by the refs that search and have give. Read an entry before you explain how to adapt or run it.`;
 
 const PDF_LOOKUPS = `
-- {"do": "pdfs", "words": "haunted mill"}: the DM's PDFs with any of the words in their name, tags or description, or on their pages. The pages of a PDF marked "not read yet" weren't searched: read it when its name fits.
+- {"do": "pdfs", "words": "haunted mill"}: the DM's PDFs with any of the words in their name, tags or description, or on their pages. The pages of a PDF marked "not read yet" weren't searched: read it when its name fits. Some PDFs have entries: their creatures, NPCs, locations and items, found by English keywords too. When the DM describes what they need, add the words that fit from: ${VOCABULARY.join(", ")}.
 - {"do": "readPdf", "ref": "pdf/…", "words": "specter cellar"}: the pages of one PDF with most of the words, by the ref that pdfs gives. "pages": [12, 13] in place of "words" gives those pages.`;
 
 /** The lookups in campaigns: what's kept in Koldron, and the pages of a linked LegendKeeper world. */
@@ -124,7 +147,7 @@ ${last ? "You have used all your lookups: answer now, with what you know." : "Lo
 ANSWERING
 - Start with ANSWER: on a line of its own, then write the answer under it. A reply without it doesn't reach the DM.
 - Answer in the DM's language, in plain text with Markdown (bold, lists, short headings; no tables). Be concrete and short; the DM may be in the middle of a game.
-- Link everything you name that a lookup gave a ref for (${[library && "Library entries", anyPdfs && "PDFs and their pages", campaigns.length && "characters, encounters, sessions, LegendKeeper pages"].filter(Boolean).join(", ")}), each time, with koldron: and its ref: [Ghast](koldron:monsters/srd/ghast). Only refs from lookups, copied exactly; never show a ref as text.${anyPdfs ? "\n- Say which PDF and page something comes from, as a link to that page: [The Haunted Mill, page 12](koldron:pdf/…/12)." : ""}${campaigns.some((c) => c.parts.includes("legendkeeper")) ? "\n- Say which LegendKeeper page something comes from, as a link." : ""}
+- Link everything you name that a lookup gave a ref for (${[library && "Library entries", anyPdfs && "PDFs and their pages", campaigns.length && "characters, encounters, sessions, LegendKeeper pages"].filter(Boolean).join(", ")}), each time, with koldron: and its ref: [Ghast](koldron:monsters/srd/ghast). Only refs from lookups, copied exactly; never show a ref as text.${anyPdfs ? "\n- Say which PDF and page something comes from, as a link to that page: [The Haunted Mill, page 12](koldron:pdf/…/12). For something that has an entry, link its name to the entry: [Old Miller](koldron:pdf/…/entry-3)." : ""}${campaigns.some((c) => c.parts.includes("legendkeeper")) ? "\n- Say which LegendKeeper page something comes from, as a link." : ""}
 - You may also use what you know of D&D. Say so when something isn't in the Library, and don't invent page numbers, sources or statistics as if they were official.
 - When the DM wants something they don't have yet, suggest things you know${library ? ', check them with "have", and leave out what they have' : ""}. When adapting helps, say what to change.
 - Ask one short question back only when you can't give a useful answer without it.
@@ -250,23 +273,28 @@ async function readLore(lookup, chat, call, chars) {
 async function readPdfs(lookup, { call, refs, pdfs, selected = [] }, chars) {
   const only = pdfs ? null : selected.map((b) => b.id); // without the whole library, just the selected ones
   const ask = (message) => call("addons.request", "local-pdfs", message);
-  const keep = (ref, name, state) => (state && refs.set(ref, { kind: "addon:local-pdfs", state, name }), ref); // an older Local PDF's gives no state
+  const keep = (ref, name, state, more) => (state && refs.set(ref, { kind: PDFS, state, name, ...more }), ref); // an older Local PDF's gives no state
+  // `type`: an index entry's kind; only those have it.
+  const entryLines = (id, book, entries = []) =>
+    entries
+      .map((c) => `\n  entry [${keep(`pdf/${id}/entry-${c.id}`, c.name, c.state, { type: c.kind, book, page: c.page, summary: c.summary })}]: ${c.name} (${c.kind}${c.page ? `, page ${c.page}` : ""}). ${c.summary}`)
+      .join("");
   if (lookup.do === "pdfs") {
     const found = await ask({ type: "find", words: String(lookup.words ?? "").slice(0, 2000), only });
     const lines = found.map((b) => {
-      const ref = keep(`pdf/${b.id}`, b.name, b.state);
-      const pages = b.pages.map((p) => `\n  page ${p.page} [${keep(`${ref}/${p.page}`, b.name, p.state)}]: …${p.excerpt}…`).join("");
-      return `- ${ref}: ${b.name}${b.tags.length ? ` [${b.tags.join(", ")}]` : ""}. ${b.summary}${b.textRead ? "" : " (not read yet)"}${pages}`;
+      const ref = keep(`pdf/${b.id}`, b.name, b.state, { summary: b.summary });
+      const pages = b.pages.map((p) => `\n  page ${p.page} [${keep(`${ref}/${p.page}`, b.name, p.state, { summary: b.summary })}]: …${p.excerpt}…`).join("");
+      return `- ${ref}: ${b.name}${b.tags.length ? ` [${b.tags.join(", ")}]` : ""}. ${b.summary}${b.textRead ? "" : " (not read yet)"}${entryLines(b.id, b.name, b.entries)}${pages}`;
     });
     return lines.join("\n").slice(0, chars) || "No PDF found.";
   }
   const pages = (Array.isArray(lookup.pages) ? lookup.pages : []).filter(Number.isInteger).slice(0, 20);
   const id = String(lookup.ref ?? "").split("/")[1] ?? "";
   if (only && !only.includes(id)) return "The DM has switched this off: you may only read the selected PDFs.";
-  const { name, state, total, pages: read, scanned } = await ask({ type: "read", id, words: String(lookup.words ?? "").slice(0, 2000), pages });
-  const ref = keep(`pdf/${id}`, name, state);
+  const { name, summary, state, total, pages: read, entries, scanned } = await ask({ type: "read", id, words: String(lookup.words ?? "").slice(0, 2000), pages });
+  const ref = keep(`pdf/${id}`, name, state, { summary });
   if (scanned) return `${name} [${ref}] has no text that can be read: it's probably scanned. Tell the DM that tagging it with Kolly AI in Local PDF's, with the method Hybrid, reads its first pages.`;
-  return `${ref}: ${name} (${total} pages)\n${read.map((p) => `--- page ${p.page} [${keep(`${ref}/${p.page}`, name, p.state)}] ---\n${p.text}`).join("\n")}`.slice(0, chars);
+  return `${ref}: ${name} (${total} pages)${entryLines(id, name, entries)}\n${read.map((p) => `--- page ${p.page} [${keep(`${ref}/${p.page}`, name, p.state, { summary })}] ---\n${p.text}`).join("\n")}`.slice(0, chars);
 }
 
 /** One lookup's result, as text for the AI. `refs`: everything found in this chat that opens, by ref; links open only those. */
@@ -320,7 +348,7 @@ export async function converse(chat, { ask, call, report, stopped }) {
   const results = [];
   let sentBack = 0;
   // The prompt gives their refs without a lookup, so links to them open.
-  for (const { id, name, state } of chat.selected ?? []) chat.refs.set(`pdf/${id}`, { kind: "addon:local-pdfs", state, name });
+  for (const { id, name, summary, state } of chat.selected ?? []) chat.refs.set(`pdf/${id}`, { kind: PDFS, state, name, summary });
   for (let round = 1; round <= ROUNDS; round++) {
     report(THINKING);
     const text = await ask(chatPrompt(chat, results, round === ROUNDS));

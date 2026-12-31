@@ -2,7 +2,7 @@
   "api": 1,
   "id": "kolly-ai",
   "name": "Kolly",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "minApp": "1.7.0",
   "license": "MPL-2.0",
   "github": "https://github.com/DigitaleJungle/koldron-kolly-ai",

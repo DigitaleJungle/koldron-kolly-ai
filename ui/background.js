@@ -1,6 +1,6 @@
 // Kolly's background page: the one page that makes AI calls. It alone refreshes the ChatGPT access token (a refresh
 // token works once) and keeps the Gemini free tier's pace. It answers `addons.request` messages:
-//   { type: "status" }                  → { provider, model, signedIn, keySaved, ready, search } (`search`: AI search is on)
+//   { type: "status" }                  → { provider, model, signedIn, keySaved, ready, search, vocabulary } (`search`: AI search is on; `vocabulary`: vocabulary.js)
 //   { type: "models", provider, key? }  → [{ id, name }] (`key`: a Gemini key not saved yet)
 //   { type: "ask", prompt, parts }      → { text } or { error: { scope: "run" | "item", message } }
 //   { type: "screen" }                  → the path of the screen shown, for the chat
@@ -13,6 +13,7 @@ import { call, onContext, onRequest, onSettingsChanged } from "./koldron.js";
 import * as P from "./providers.js";
 import { EXPIRY_MARGIN_MS, REFRESH, refreshAccess } from "./chatgpt.js";
 import { MAX_QUESTION, searchContent, searchItems } from "./search.js";
+import { VOCABULARY } from "./vocabulary.js";
 import { GEMINI_KEY, loadSettings, modelOf } from "./settings.js";
 
 /** The addons Kolly answers: itself (its Settings panel) and the ones that use it. */
@@ -123,7 +124,7 @@ async function status() {
   const model = modelOf(settings);
   const ready = !!model && (settings.provider === "chatgpt" ? signedIn : keySaved);
   const { search } = await call("settings.get");
-  return { provider: settings.provider, model, signedIn, keySaved, ready, search: !!search };
+  return { provider: settings.provider, model, signedIn, keySaved, ready, search: !!search, vocabulary: VOCABULARY };
 }
 
 async function models(provider, key) {
@@ -204,5 +205,9 @@ onRequest(async (message, from) => {
   }
 });
 
-onSettingsChanged(showButton);
+onSettingsChanged((ids) => {
+  showButton();
+  // Local PDF's hides its index entries from search while AI search is off; without that addon there are none.
+  if (ids.includes("search")) call("addons.request", "local-pdfs", { type: "searchChanged" }).catch(() => {});
+});
 showButton();
