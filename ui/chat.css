@@ -214,6 +214,25 @@ body {
   padding: var(--space-4);
 }
 
+#choices .settings-row {
+  display: flex; /* a label too: the whole row can be clicked */
+  flex-wrap: wrap; /* the buttons go under the name in a narrow popup */
+}
+
+#choices .settings-name {
+  flex: 1 0 auto;
+}
+
+#choices .segmented {
+  flex-wrap: wrap; /* what doesn't fit beside the others in a narrow popup goes under them */
+}
+
+/* As wide as their own text: the names differ a lot in length. */
+#choices .segmented > button {
+  flex: auto;
+  box-shadow: 0 calc(-1 * var(--border-width)) 0 var(--color-border); /* between two lines of buttons */
+}
+
 #previous {
   margin: 0;
   padding: var(--space-2);
@@ -262,23 +281,4 @@ body {
 
 #previous p {
   padding: var(--space-2);
-}
-
-#choices .settings-row {
-  display: flex; /* a whole row to click */
-  flex-wrap: wrap; /* a campaign's buttons go under its name in a narrow popup */
-  justify-content: space-between;
-}
-
-.toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* Filled, as Local PDF's pressed chips are: the app's soft fill for a pressed .btn is too faint here. */
-.toggles .btn[aria-pressed="true"] {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
 }

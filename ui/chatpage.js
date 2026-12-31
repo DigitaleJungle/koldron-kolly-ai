@@ -1,11 +1,12 @@
 // The chat in the popup under Koldron's global search, where the questions are typed. The app keeps this page loaded
-// after the first one, so the conversation stays until New chat or the app closes; with Remember chats on it's also kept (chats.js). Its AI requests go through Kolly's background page.
+// after the first one, so the conversation stays until New chat or the app closes; with Remember chats on it's also kept
+// (chats.js). Its AI requests go through Kolly's background page.
 import { converse, placeOf, THINKING } from "./chat.js";
 import { deleteChat, listChats, readChats, saveChat } from "./chats.js";
 import { askKolly, call, onContext, onSettingsChanged } from "./koldron.js";
 import { render } from "./markdown.js";
 import { MAX_QUESTION } from "./search.js";
-import { available, loadSources, saveSources, sourcesFor } from "./sources.js";
+import { available, loadSources, partsInside, saveSources, sourcesFor } from "./sources.js";
 import { addVersion, showVersion, versionsOf } from "./versions.js";
 
 const $ = (id) => document.getElementById(id);
@@ -96,11 +97,8 @@ function update(step = "") {
   $("stop").hidden = !current;
   $("retry").hidden = !failed;
   $("list").classList.toggle("busy", !!current);
-  const empty = !$("list").childElementCount;
-  $("new").hidden = empty;
-  $("settings").hidden = !!context.campaign; // inside a campaign, Kolly looks in that one
+  $("new").hidden = !$("list").childElementCount;
   $("history").hidden = !remember;
-  $("header").hidden = empty && $("settings").hidden && !remember;
   fit();
   if (focused?.hidden) (current ? $("stop") : failed ? $("retry") : $("messages")).focus(); // the button pressed is gone
 }
@@ -220,7 +218,7 @@ async function send(text, at = null) {
   showError(null);
   update(THINKING);
   try {
-    Object.assign(chat, await sourcesFor(chat.campaign, call));
+    Object.assign(chat, await sourcesFor({ campaign: chat.campaign, library: await inLibrary() }, call));
     if (current !== mine) return;
     const answer = await converse(chat, { ask, call, report: (step) => current === mine && update(step), stopped: () => current !== mine });
     if (answer === null) return;
@@ -345,44 +343,35 @@ $("history").onclick = () => ($("chats").hidden ? openChats().catch(showError) :
 
 // --- Settings: what Kolly looks in, and whether chats are kept --------------------------------------------------------------
 
-const PART_LABELS = { sessions: "Sessions", characters: "Characters", encounters: "Encounters", legendkeeper: "LegendKeeper" };
+const PART_LABELS = { sessions: "Sessions", characters: "Characters", encounters: "Encounters", world: "NPCs & Locations", legendkeeper: "LegendKeeper" };
 
-function section(title, content) {
-  const node = document.createElement("section");
-  node.className = "settings-section";
-  const heading = document.createElement("h3");
-  heading.textContent = title;
-  node.append(heading, content);
-  return node;
-}
+/** The app-wide Library is shown: it has sources of its own. */
+const inLibrary = async () => (await askKolly({ type: "screen" })) === "/library";
 
-/** A card with one row (`tag`) per `[name, control]`. */
-function card(tag, rows) {
-  const box = document.createElement("div");
-  box.className = "settings-card";
+/** A card of the app's Settings with one row (`tag`) per `[name, control]`; `title` (optional) goes over it. */
+function card(title, tag, rows) {
+  const box = Object.assign(document.createElement("div"), { className: "settings-card" });
   for (const [text, control] of rows) {
-    const row = document.createElement(tag);
-    row.className = "settings-row";
-    const name = document.createElement("span");
-    name.className = "settings-name";
-    name.textContent = text;
-    row.append(name, control);
+    const row = Object.assign(document.createElement(tag), { className: "settings-row" });
+    row.append(Object.assign(document.createElement("span"), { className: "settings-name", textContent: text }), control);
     box.append(row);
   }
-  return box;
+  if (!title) return box;
+  const section = Object.assign(document.createElement("section"), { className: "settings-section" });
+  section.append(Object.assign(document.createElement("h3"), { textContent: title }), box);
+  return section;
 }
 
-/** Buttons side by side, pressed while on: `[label, on, change(on)]` each. */
+/** The app's segmented control, but each button (`[label, on, change(on)]`) goes on and off by itself. */
 function toggles(label, options) {
-  const group = document.createElement("div");
-  group.className = "toggles";
+  const group = Object.assign(document.createElement("div"), { className: "segmented", ariaLabel: label });
   group.setAttribute("role", "group");
-  group.setAttribute("aria-label", label);
   for (const [text, on, change] of options) {
-    const button = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: text, ariaPressed: String(on) });
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: text, ariaChecked: String(on) });
+    button.setAttribute("role", "checkbox");
     button.onclick = () => {
-      const next = button.ariaPressed !== "true";
-      button.ariaPressed = String(next);
+      const next = button.ariaChecked !== "true";
+      button.ariaChecked = String(next);
       change(next);
     };
     group.append(button);
@@ -390,20 +379,7 @@ function toggles(label, options) {
   return group;
 }
 
-async function openSources() {
-  const [chosen, there] = await Promise.all([loadSources(call), available(call)]);
-  const keep = () => saveSources(call, chosen).then(() => showError(null), showError);
-  const sources = [["Rules", chosen.rules, (on) => ((chosen.rules = on), keep())]];
-  if (there.pdfs) sources.push(["Local library", chosen.pdfs, (on) => ((chosen.pdfs = on), keep())]);
-  const campaigns = there.campaigns.map(({ id, name, parts }) => {
-    const picked = new Set(chosen.campaigns[id]);
-    const change = (part) => (on) => {
-      picked[on ? "add" : "delete"](part);
-      chosen.campaigns[id] = [...picked];
-      keep();
-    };
-    return [name, toggles(name, parts.map((part) => [PART_LABELS[part], picked.has(part), change(part)]))];
-  });
+function rememberSwitch() {
   const kept = Object.assign(document.createElement("input"), { type: "checkbox", checked: remember });
   kept.setAttribute("role", "switch");
   kept.onchange = () => {
@@ -412,13 +388,60 @@ async function openSources() {
     keepChat();
     call("settings.set", { remember }).then(() => showError(null), showError);
   };
-  $("choices").replaceChildren(
-    section("Sources", toggles("Sources", sources)),
-    ...(campaigns.length ? [section("Campaigns", card("div", campaigns))] : []),
-    section("Chat", card("label", [["Remember chats", kept]])),
-  );
+  return kept;
+}
+
+/** Where the settings are for: the open campaign's id, "library", or "" on the other screens. */
+const placeNow = async () => context.campaign ?? ((await inLibrary()) ? "library" : "");
+/** Where those shown are for. */
+let shownFor = null;
+
+async function openSources() {
+  const place = await placeNow();
+  const library = place === "library";
+  const campaign = library ? null : place;
+  const [chosen, there] = await Promise.all([loadSources(call), available({ campaign, library }, call)]);
+  shownFor = place;
+  const keep = () => saveSources(call, chosen).then(() => showError(null), showError);
+  const option = (of, label, id) => [label, of[id], (on) => ((of[id] = on), keep())];
+  /** A campaign's parts; what's picked goes in `of[id]`. */
+  const partToggles = (label, parts, of, id, picks) => {
+    const picked = new Set(picks);
+    const change = (part) => (on) => {
+      picked[on ? "add" : "delete"](part);
+      of[id] = [...picked];
+      keep();
+    };
+    return toggles(label, parts.map((part) => [PART_LABELS[part], picked.has(part), change(part)]));
+  };
+  if (campaign) {
+    const sources = partToggles("Sources", there.parts, chosen.inside, campaign, partsInside(chosen, campaign));
+    $("choices").replaceChildren(card(null, "div", [["Sources", sources]]));
+  } else if (library) {
+    const of = chosen.library;
+    const sources = [option(of, "Catalog & Rules", "rules"), option(of, "Homebrew", "homebrew")];
+    if (there.pdfs) sources.push(option(of, "Local", "pdfs"));
+    if (there.selected) sources.push(option(of, "Include selected/active PDF's", "selected"));
+    $("choices").replaceChildren(card(null, "div", [["Sources", toggles("Sources", sources)]]));
+  } else {
+    const sources = [option(chosen, "Rules", "rules")];
+    if (there.pdfs) sources.push(option(chosen, "Local library", "pdfs"));
+    const campaigns = there.campaigns.map(({ id, name, parts }) => [name, partToggles(name, parts, chosen.campaigns, id, chosen.campaigns[id])]);
+    $("choices").replaceChildren(
+      card(null, "div", [["Sources", toggles("Sources", sources)]]),
+      ...(campaigns.length ? [card("Campaigns", "div", campaigns)] : []),
+      card("Chat", "label", [["Remember chats", rememberSwitch()]]),
+    );
+  }
   show("sources");
 }
+
+// The page isn't told when another screen is shown, and stays loaded: settings left open there become that screen's.
+setInterval(async () => {
+  if ($("sources").hidden) return;
+  const place = await placeNow().catch(() => shownFor);
+  if (place !== shownFor && !$("sources").hidden) openSources().catch(showError);
+}, 1000);
 
 $("settings").onclick = () => ($("sources").hidden ? openSources().catch(showError) : show("messages"));
 
@@ -437,7 +460,6 @@ addEventListener("keydown", (e) => {
 onContext((next) => {
   context = next;
   if (next.theme) document.documentElement.dataset.theme = next.theme;
-  if (next.campaign && !$("sources").hidden) show("messages");
   update(doing);
   if (!next.ask || next.ask.id === asked) return;
   asked = next.ask.id;

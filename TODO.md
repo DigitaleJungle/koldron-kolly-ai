@@ -117,7 +117,10 @@ Built 2026-12-27: `ui/chat.html`, `chatpage.js` (the page), `chat.js` (the conve
 
 - [ ] Try in the running app with a real AI, ChatGPT and Gemini: a monster not in the Catalog for a scene of the campaign, a follow-up, a link, Stop.
 - [x] What Kolly may look in while no campaign is open, behind a settings icon (`ui/sources.js`; decided by David 2026-12-30): the rules, the PDFs with their pages (Local PDF's `ui/lookup.js`, read without AI when Kolly asks), and per campaign its sessions, characters, encounters and LegendKeeper pages (LegendKeeper's `ui/lookup.js`; only for a campaign linked to a world).
-- [ ] The options inside a campaign.
+- [x] Changed by David 2026-12-30: the app-wide Library has choices of its own, only **Catalog & Rules**, **Homebrew**, **Local** and **Include selected/active PDF's**; no campaign data. The other screens keep theirs. Local PDF's says which PDFs are selected or open (`active` in its `ui/background.js`).
+- [ ] Try in the running app: each of the four alone, with a PDF open and with a few selected.
+- [x] The options inside a campaign (asked by David 2026-12-31): **Sessions** (with the NPCs and locations their scenes link), **Characters**, **Encounters**, **NPCs & Locations** (all of them), **LegendKeeper**, kept per campaign, apart from the choices outside it.
+- [ ] Try them in the running app, also switching to another campaign with the settings open.
 - [x] Open a PDF at its page from an answer, and LegendKeeper pages.
 - [x] Raise Kolly's `minApp` to 1.7.0, whose `ui.openEntry` opens campaign items and addon places, and that has `ui.openSearch` and `ui.setBadge`.
 - [x] Keep chats after the app closes: **Remember chats** behind the settings icon (off at first), and a list of the previous chats (`ui/chats.js`).
@@ -127,7 +130,7 @@ Built 2026-12-27: `ui/chat.html`, `chatpage.js` (the page), `chat.js` (the conve
 - [x] Links to characters, encounters and sessions in answers.
 - [ ] Links to locations and NPCs in answers: they have no address in Koldron yet.
 - [ ] Streaming answers: the text appears as it's written, and Kolly's thinking shows meanwhile. `net.fetch` gives an answer only once it's complete, so this needs a core hook.
-- [ ] Investigate full interaction with DM's Koldron: what should Kolly be able to do inside the application (for example make a homebrew entry from an answer)?
+- Full interaction with DM's Koldron: decided 2026-12-30, see sections 6 (the open page) and 7 (write).
 
 ### Before indexing (Local PDF's and Kolly)
 
@@ -165,43 +168,73 @@ Lightweight entries that live only in the background: not in the Catalog, the Ho
 - Cards in the Catalog or as homebrew.
 - Automatic indexing: indexing is always started by the DM (the job or the Fill in option), never on its own, not even for new or changed PDFs.
 
-## 4. Rewrite (idea, 2026-12-27)
+## 4. Rewrite (idea 2026-12-27, wanted by David 2026-12-30)
 
-The DM selects text in a notes editor and Kolly rewrites it ("make this more ominous", "shorter"). Spelling and grammar checking is not part of this: that's a separate addon on Koldron's roadmap.
+Every rich text field in Koldron gets a **Rewrite** option: the DM selects text and Kolly rewrites it ("make this more ominous", "shorter"). Spelling and grammar checking is not part of this: that's a separate addon on Koldron's roadmap.
 
-- [ ] Only while the creativity guardrails (section 5) are off.
+- [ ] In all rich text fields: encounter notes, homebrew entries and chapters, session scenes, locations and NPCs. They share `RichText.svelte`, so one hook there reaches them all.
+- [ ] Works whatever the two switches of section 5 say (decided 2026-12-30; before, only with the guardrails off). It rewords the text that's there and adds no new facts, characters or events.
 - [ ] Work out where the DM asks (the editor or the chat) and which rewrites are offered.
 - [ ] The DM sees the new text before it replaces the old, and can undo it.
 - [ ] Core hook: an addon reads the selected text in Koldron's editor (`RichText.svelte`) and puts text back in its place.
 
-## 5. Creativity guardrails (decided by David 2026-12-27)
+## 5. Blocker and creativity guardrails (decided by David 2026-12-27, two switches since 2026-12-30)
 
-A switch, **on by default**. While it's on, Kolly never replaces the DM's creativity: it finds, explains and summarises what exists, and creates nothing. No monsters, entries, homebrew, characters, NPCs, locations, sessions or encounters. While it's off, Kolly may create them. Koldron itself enforces this, not only Kolly.
+Two separate switches in Settings:
 
-Today Kolly can't create anything: it has no write permission. **Build the guardrails before Kolly gets its first one.**
+1. **Blocker**: a hard block. While it's on, Kolly can't generate anything in the app: no monsters, entries, homebrew, characters, NPCs, locations, sessions or encounters. Only rewriting text (section 4) still works. Koldron itself enforces this, not only Kolly.
+2. **Guardrails**: what Kolly may make up. While it's on, Kolly doesn't invent sessions or content out of thin air, in the chat or in what it writes. It finds, explains, summarises and rewrites what exists. This one works through Kolly's prompts.
 
-### Koldron (core hook; follow the addon-development skill)
+With the blocker off and the guardrails on, Kolly may still write, but only from what the DM gives it or what already exists (assumed: for example, the DM's own notes turned into a session). With both off, it may also invent.
+
+Today Kolly can't create anything: it has no write permission. **Build the blocker before Kolly gets its first one.**
+
+### The blocker: Koldron (core hook; follow the addon-development skill)
 
 - [ ] The switch belongs to the core: kept in Koldron's own settings, not in Kolly's storage, and drawn by the app. No addon call changes it, so Kolly can't switch it off. A missing or unreadable value counts as on.
 - [ ] The core knows which addons are AI, from a field in the manifest (e.g. `ai: true`), so it isn't tied to the id `kolly-ai`.
 - [ ] While it's on, Rust refuses every call from an AI addon that creates or changes the DM's content, whatever its permissions: today `homebrew.*`, `characters.save`, `characters.setPicture`, `world.setPicture`, `packs.install`, `packs.remove` and `packs.putImages`, and every such call added later. One check in one place, on each call, so switching takes effect at once.
 - [ ] A new write call must be refused by default: a test fails when a call isn't marked as reading or writing.
 - [ ] Tests: on refuses each write call, off allows it with the right permission, a missing setting counts as on, an addon can't change the switch.
-- [ ] While it's off, a write call still needs its permission. Calls to create sessions, encounters, NPCs and locations don't exist yet; each needs its own core hook.
+- [ ] While it's off, a write call still needs its permission. Calls to create sessions, encounters, NPCs and locations don't exist yet; each needs its own core hook (section 7).
+- [ ] Rewrite stays possible while it's on: the DM accepts the new text in the editor, and the app puts it there. That hook only replaces the selected text and can't create anything.
 - [ ] Document it in `addons/addons.md` and `docs/SPEC.md`.
 
-### Kolly
+### The guardrails: Kolly
 
-- [ ] Read the switch (needs a way to ask the core) and follow it in the chat's prompt (`ui/chat.js`): while it's on, Kolly doesn't invent monsters, NPCs, plots, scenes or read-aloud text, also not as text in the chat. It says why, and offers what exists in the Library instead.
-- [ ] Offer nothing that creates while it's on: Rewrite (section 4) and session drafts (`PLAN.md`, step 3) are hidden.
-- [ ] Other addons: `ask` lets an addon get text from Kolly and save it with its own permissions (Local PDF's has `homebrew`). While it's on, Kolly answers only requests that aren't creative, such as tagging PDFs and reading their text.
+- [ ] The second switch, and follow it in every prompt that writes text, the chat's (`ui/chat.js`) first: while it's on, Kolly doesn't invent monsters, NPCs, plots, scenes or read-aloud text, also not as text in the chat. It says why, and offers what exists in the Library instead.
+- [ ] Read the blocker too (needs a way to ask the core). While it's on, hide everything that creates (section 7, and session drafts in `PLAN.md`, step 3). Rewrite stays.
+- [ ] Other addons: `ask` lets an addon get text from Kolly and save it with its own permissions (Local PDF's has `homebrew`). While either switch is on, Kolly answers only requests that aren't creative, such as tagging PDFs and reading their text.
 
 ### Limits
 
-- The core can block saving, not what the AI writes. Creative text in the chat is held back only by the prompt, which an AI can get wrong, and the DM can always copy text by hand.
+- The blocker can stop saving, not what the AI writes. Creative text in the chat is held back only by the prompt, which an AI can get wrong, and the DM can always copy text by hand.
 - The core can't tell that text another addon saves came from Kolly. That rests on Kolly's check of `ask`.
 
 ### To decide
 
-- [ ] Where the switch is: Settings → Integrations → Kolly AI, drawn by the app, or a section of the core.
+- [ ] Where the switches are: Settings → Integrations → Kolly AI, drawn by the app, or a section of the core.
+- [ ] The defaults: the single switch was on by default, so both are assumed on.
 - [ ] PDF tagging also writes names and descriptions for the DM's PDFs. Assumed allowed: it describes what exists.
+
+## 6. Know the open page (wanted by David 2026-12-30)
+
+Kolly knows which page the DM is on and has all of that page's content, so "this monster" or "make this scene shorter" needs no explanation.
+
+- [ ] Core hook: an addon asks what is open: the kind of page, the campaign, the item's id and name, and its content. Needs its own permission.
+- [ ] Every page: rules chapters, Catalog entries, homebrew, characters, encounters (Prepare and Run), sessions, NPCs, locations, campaign Home, and addon pages (a PDF in Local PDF's, a LegendKeeper page).
+- [ ] The content as it is on the screen, edits not saved yet included.
+- [ ] The chat gets it with each question, for the page open at that moment.
+- [ ] Decide: how this goes with the chat's sources (`ui/sources.js`), where campaign data is off at first. The open page can hold a DM's secrets, and it goes to the AI service.
+- [ ] Decide: what to send when a page is too long for a prompt.
+
+## 7. Write in the app (wanted by David 2026-12-30)
+
+Kolly gets full write abilities: it creates monsters and other homebrew, sessions, encounters, NPCs, locations, characters and so on. **Build the blocker (section 5) first.**
+
+- [ ] Core hooks to create sessions, encounters, NPCs and locations: they don't exist yet. Homebrew (`homebrew.*`) and characters (`characters.save`) have calls already, but `homebrew.openDraft` works only from an addon's `library` page, not from the chat.
+- [ ] Each kind has its own permission, and Rust validates everything before it's saved, as for the DM's own edits.
+- [ ] The chat can create each kind, and its answer links to what it made (NPCs and locations have no address yet, see section 3).
+- [ ] An encounter uses monsters that exist in the Catalog or homebrew.
+- [ ] Decide: does the DM see a draft and confirm before it's saved, or does Kolly save at once?
+- [ ] Decide: may Kolly also change or delete what exists, or only create?

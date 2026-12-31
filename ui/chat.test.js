@@ -21,7 +21,16 @@ function koldron() {
   };
   return { call, calls };
 }
-const chat = (over = {}) => ({ history: [], question: "a monster I don't have", campaign: "c1", packsOff: ["off"], refs: new Map(), ...over });
+const open = (...parts) => [{ id: "c1", name: "", parts }];
+const chat = (over = {}) => ({
+  history: [],
+  question: "a monster I don't have",
+  campaign: "c1",
+  campaigns: over.campaign === null ? [] : open("sessions", "characters", "encounters", "locations", "npcs"),
+  packsOff: ["off"],
+  refs: new Map(),
+  ...over,
+});
 const run = (c, answers, extra = {}) => {
   const [prompts, steps] = [[], []];
   const { call } = koldron();
@@ -93,19 +102,78 @@ describe("the chat", () => {
     expect(c.calls).toEqual([]);
     expect(await lookUp({ do: "campaign", campaign: "the sea", what: "npcs", names: ["Ada"] }, c, 9999)).toContain("Miller");
     expect(c.calls.every(([, id]) => id === "c2")).toBe(true);
-    expect(chatPrompt(c, [], false)).toContain('campaigns of the DM, only what\'s listed for each: "The Mill" (sessions), "The Sea" (characters, NPCs)');
+    expect(chatPrompt(c, [], false)).toContain('campaigns of the DM, only what\'s listed for each: "The Mill" (sessions and the locations and NPCs linked to them), "The Sea" (characters, NPCs)');
+    expect(chatPrompt(c, [], false)).toContain('"campaign": "The Mill", "what": "sessions"'); // the example is one it may use
   });
 
   it("reads only the chosen parts of a campaign", async () => {
     const c = { ...chat({ campaign: null, campaigns: [{ id: "c1", name: "The Mill", parts: ["sessions"] }] }), ...koldron() };
-    for (const lookup of [{ do: "campaign", what: "characters" }, { do: "campaign", what: "npcs" }, { do: "lore", words: "mill" }, { do: "readLore", id: "p" }]) {
+    for (const lookup of [{ do: "campaign", what: "characters" }, { do: "lore", words: "mill" }, { do: "readLore", id: "p" }]) {
       expect(await lookUp(lookup, c, 9999)).toBe("The DM has switched this off.");
     }
     expect(c.calls).toEqual([]);
     expect(await lookUp({ do: "campaign", what: "sessions" }, c, 9999)).toContain("Session 3: The mill");
     const prompt = chatPrompt(c, [], false);
-    expect(prompt).toContain('"what": sessions. ');
+    expect(prompt).toContain('"what": sessions, locations, npcs. ');
     expect(prompt).not.toContain('"lore"');
+  });
+
+  it("reads only the chosen parts of the open campaign, or nothing of it", async () => {
+    const some = { ...chat({ campaigns: open("characters") }), ...koldron() };
+    expect(await lookUp({ do: "campaign", what: "sessions" }, some, 9999)).toBe("The DM has switched this off.");
+    expect(await lookUp({ do: "campaign", what: "characters" }, some, 9999)).toBe("None yet.");
+    expect(chatPrompt(some, [], false)).toContain("only in its characters.");
+    const none = { ...chat({ campaigns: [] }), ...koldron() };
+    for (const lookup of [{ do: "campaign", what: "characters" }, { do: "lore", words: "mill" }]) {
+      expect(await lookUp(lookup, none, 9999)).toBe("The DM has switched this off.");
+    }
+    expect(none.calls).toEqual([]);
+    expect(chatPrompt(none, [], false)).toContain("switched off looking things up in it");
+    expect(chatPrompt(none, [], false)).not.toContain('"do": "campaign"');
+  });
+
+  it("with the sessions reads the NPCs and locations their scenes link, and no others", async () => {
+    const world = { ...WORLD, npcs: [...WORLD.npcs, { id: "n2", name: "Bo", job: "Spy" }], locations: [...WORLD.locations, { id: "l2", name: "Crypt" }] };
+    const base = koldron().call;
+    const call = async (name, ...args) => (args[1] === "world" ? world : base(name, ...args));
+    const c = { ...chat({ campaigns: open("sessions") }), call };
+    expect(await lookUp({ do: "campaign", what: "npcs" }, c, 9999)).toMatch(/^- Ada\. (?!.*Bo)/);
+    expect(await lookUp({ do: "campaign", what: "npcs", names: ["Bo"] }, c, 9999)).toBe("None with that name. There are: Ada");
+    expect(await lookUp({ do: "campaign", what: "locations" }, c, 9999)).toMatch(/^- Old Mill\. (?!.*Crypt)/);
+    expect(chatPrompt(c, [], false)).toContain("only in its sessions and the locations and NPCs linked to them.");
+    const all = { ...c, campaigns: open("sessions", "locations", "npcs") };
+    expect(await lookUp({ do: "campaign", what: "npcs", names: ["Bo"] }, all, 9999)).toContain("Spy");
+  });
+
+  it("looks only in the Catalog and rules, or only in homebrew, when the other is off", async () => {
+    // "Hidden" is in the homebrew book here.
+    const only = (over) => ({ ...chat({ campaign: null, packsOff: [], books: ["off"], ...over }), ...koldron() });
+    const catalog = only({ homebrew: false });
+    expect(await lookUp({ do: "search", words: "hidden ghast" }, catalog, 9999)).toBe("- monsters/srd/ghast: Ghast (SRD). About Ghast");
+    expect(await lookUp({ do: "have", names: ["Hidden"] }, catalog, 9999)).toBe("- Hidden: no"); // not even that it's there
+    const homebrew = only({ rules: false });
+    expect(await lookUp({ do: "search", words: "hidden ghast" }, homebrew, 9999)).toBe("- monsters/off/hidden: Hidden (OFF). About Hidden");
+    // found before the DM switched homebrew off
+    expect(await lookUp({ do: "read", refs: ["monsters/off/hidden"] }, { ...catalog, refs: homebrew.refs }, 9999)).toBe("monsters/off/hidden: the DM has switched this off.");
+    expect(chatPrompt(catalog, [], false)).toContain("switched off looking in their homebrew");
+    expect(chatPrompt(homebrew, [], false)).toContain("switched off looking in the official rules and Catalog");
+  });
+
+  it("knows the selected PDFs, and without the whole library reads only those", async () => {
+    const asked = [];
+    const call = async (name, addon, m) => (asked.push(m), m.type === "find" ? [] : { name: "Mill", state: "S", total: 1, pages: [], scanned: false });
+    const selected = [{ id: "p1", name: "Mill", tags: ["undead"], summary: "Spooky.", state: "S" }];
+    const c = { ...chat({ campaign: null, selected }), call };
+    const { prompts } = await run(c, ["ANSWER: [Mill](koldron:pdf/p1)"]);
+    expect(prompts[0]).toContain("- pdf/p1: Mill [undead]. Spooky.");
+    expect(prompts[0]).toContain('"do": "readPdf"');
+    expect(prompts[0]).not.toContain("also has a library of PDF books");
+    expect(placeOf(c.refs, "koldron:pdf/p1")).toMatchObject({ kind: "addon:local-pdfs", state: "S" });
+    await lookUp({ do: "pdfs", words: "mill" }, c, 9999);
+    expect(await lookUp({ do: "readPdf", ref: "pdf/p2" }, c, 9999)).toContain("only read the selected PDFs");
+    expect(await lookUp({ do: "readPdf", ref: "pdf/p1" }, c, 9999)).toContain("pdf/p1: Mill");
+    await lookUp({ do: "pdfs", words: "mill" }, { ...c, pdfs: true }, 9999);
+    expect(asked.map((m) => m.only)).toEqual([["p1"], undefined, null]);
   });
 
   it("finds and reads a campaign's LegendKeeper pages", async () => {
@@ -123,14 +191,14 @@ describe("the chat", () => {
     expect(placeOf(c.refs, "koldron:lore/c1/p1")).toMatchObject({ kind: "addon:legendkeeper", campaign: "c1", state: "p=p1" });
     expect(asked).toEqual([["addons.request", "legendkeeper", "find", "c1"], ["addons.request", "legendkeeper", "read", "c1"]]);
     expect(await lookUp({ do: "lore", words: "story" }, c, 9999)).toBe("No page has those words. The pages are:\n- lore/c1/p1: Old Mill [Location]. …a cellar…");
-    const inside = { ...chat({ lore: true }), call };
+    const inside = { ...chat({ campaigns: open("legendkeeper") }), call };
     expect(chatPrompt(inside, [], false)).toContain('{"do": "lore", "words"');
     expect(await lookUp({ do: "lore", words: "mill" }, inside, 9999)).toContain("Old Mill");
-    expect(await lookUp({ do: "lore", words: "mill" }, { ...inside, lore: false }, 9999)).toBe("The DM has switched this off.");
+    expect(await lookUp({ do: "lore", words: "mill" }, { ...inside, campaigns: open("sessions") }, 9999)).toBe("The DM has switched this off.");
   });
 
   it("looks nothing up in what the DM switched off, and doesn't offer it", async () => {
-    const c = { ...chat({ campaign: null, rules: false }), ...koldron() };
+    const c = { ...chat({ campaign: null, rules: false, homebrew: false }), ...koldron() };
     for (const lookup of [{ do: "search", words: "ape" }, { do: "have", names: ["Ape"] }, { do: "read", refs: [] }, { do: "pdfs", words: "ape" }, { do: "readPdf", id: "x" }]) {
       expect(await lookUp(lookup, c, 9999)).toBe("The DM has switched this off.");
     }

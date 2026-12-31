@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({ handler: null, answers: [], secrets: new Map()
 vi.mock("./koldron.js", () => ({
   onRequest: (handler) => (state.handler = handler),
   onSettingsChanged: () => {},
+  onContext: (handler) => handler({ screen: "/library" }),
   call: async (name, ...args) => {
     if (name === "storage.get") return state.settings;
     if (name === "storage.set") return void (state.settings = args[0]);
@@ -34,6 +35,10 @@ describe("Kolly's background page", () => {
     expect(await state.handler({ type: "status" }, "local-pdfs")).toMatchObject({ provider: "gemini", ready: false, keySaved: false });
     state.secrets.set("gemini-api-key", "k");
     expect(await state.handler({ type: "status" }, "local-pdfs")).toMatchObject({ ready: true });
+  });
+
+  it("tells the chat which screen is shown: the Library has sources of its own", async () => {
+    expect(await state.handler({ type: "screen" }, "kolly-ai")).toBe("/library");
   });
 
   it("tries a busy Gemini again and hands the answer back", async () => {

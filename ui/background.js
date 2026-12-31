@@ -3,12 +3,13 @@
 //   { type: "status" }                  → { provider, model, signedIn, keySaved, ready, search } (`search`: AI search is on)
 //   { type: "models", provider, key? }  → [{ id, name }] (`key`: a Gemini key not saved yet)
 //   { type: "ask", prompt, parts }      → { text } or { error: { scope: "run" | "item", message } }
+//   { type: "screen" }                  → the path of the screen shown, for the chat
 //   { type: "sessionChanged" }          → null: the ChatGPT session changed (sign-in, sign-out): forget the access token
 //   { type: "settingsChanged" }         → null: the model or the Gemini key was saved
 // And Koldron's own (from null), from a search field with Kolly's button on:
 //   { type: "search", question, kinds, packsOff } → results of `search.query` that fit
 //   { type: "search", question, items }           → the ids of the `items` ({ id, name, text }) that fit
-import { call, onRequest, onSettingsChanged } from "./koldron.js";
+import { call, onContext, onRequest, onSettingsChanged } from "./koldron.js";
 import * as P from "./providers.js";
 import { EXPIRY_MARGIN_MS, REFRESH, refreshAccess } from "./chatgpt.js";
 import { MAX_QUESTION, searchContent, searchItems } from "./search.js";
@@ -164,12 +165,18 @@ async function search(message) {
   return message.items ? searchItems(message, askText) : searchContent(message, askText, (...args) => call("search.query", ...args));
 }
 
+/** The path of the screen shown: the chat's page isn't told, and looks in other things in the Library. */
+let screen = null;
+onContext((context) => (screen = context.screen));
+
 onRequest(async (message, from) => {
   if (from === null && message?.type === "search") return search(message);
   if (!KNOWN.includes(from)) throw new Error(`Kolly doesn't answer the addon "${from}".`);
   switch (message?.type) {
     case "status":
       return status();
+    case "screen":
+      return screen;
     case "models":
       return models(message.provider, message.key);
     case "ask":
