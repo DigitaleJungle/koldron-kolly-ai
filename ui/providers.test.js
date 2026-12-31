@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatgptBody, chatgptError, chatgptModels, chatgptStreamText, chosenModel, geminiBody, geminiError, geminiModels, geminiRetries, geminiRetryDelay, geminiText } from "./providers.js";
+import { chatgptBody, chatgptError, chatgptModels, chatgptRetries, chatgptStreamText, chosenModel, geminiBody, geminiError, geminiModels, geminiRetries, geminiRetryDelay, geminiText, reachScope } from "./providers.js";
 
 describe("providers", () => {
   it("keeps Gemini's text models and drops Pro on the free tier", () => {
@@ -31,6 +31,20 @@ describe("providers", () => {
     expect(geminiRetries(429, geminiError(429, null, "PerDay"), 0)).toBe(false);
   });
 
+  it("retries a busy or rate-limited ChatGPT twice, also when the answer had started", () => {
+    const busy = chatgptError(undefined, "x", 503);
+    expect([0, 1, 2].map((attempt) => chatgptRetries(busy, attempt))).toEqual([true, true, false]);
+    expect(chatgptRetries(chatgptError("rate_limit_exceeded", "x"), 0)).toBe(true);
+    expect(chatgptRetries(chatgptError(undefined, "x", 400), 0)).toBe(false);
+    expect(chatgptRetries(chatgptError("subscription_sharing_usage_limit_exceeded", "x", 429), 0)).toBe(false);
+  });
+
+  it("stops the run without a connection, not for a request that timed out, was cut off or is too large", () => {
+    const at = "https://api.openai.com/v1/responses: ";
+    expect(["host not found", "connection failed", "io: No such host is known. (os error 11001)", "io: refused (os error 10061)"].map((m) => reachScope(at + m))).toEqual(Array(4).fill("run"));
+    expect([`${at}timeout: global`, `${at}io: Peer disconnected`, `${at}io: reset (os error 10054)`, "net.fetch sends a body of at most 50 MB."].map(reachScope)).toEqual(Array(4).fill("item"));
+  });
+
   it("reads answers and leaves out Gemini's thoughts", () => {
     expect(geminiText({ candidates: [{ content: { parts: [{ text: "hmm", thought: true }, { text: "[\"Maps\"]" }] } }] })).toBe('["Maps"]');
     expect(() => geminiText({ candidates: [{ finishReason: "SAFETY" }] })).toThrow("SAFETY");
@@ -54,5 +68,8 @@ describe("providers", () => {
     expect(body.input[0].content[1].file_data).toBe("data:application/pdf;base64,PDF");
     expect(body.input[0].content[0].detail).toBe("low");
     expect(chatgptBody("gpt", "hi", [{ image: "IMG", detail: "high" }]).input[0].content[0].detail).toBe("high");
+    const labelled = [{ image: "IMG", label: "Page 7" }];
+    expect(geminiBody("hi", labelled).contents[0].parts[1]).toEqual({ text: "Page 7" });
+    expect(chatgptBody("gpt", "hi", labelled).input[0].content.map((c) => c.text ?? c.type)).toEqual(["Page 7", "input_image", "hi"]);
   });
 });

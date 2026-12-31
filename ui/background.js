@@ -27,7 +27,7 @@ async function request(url, options, who) {
   try {
     answer = await call("net.fetch", url, { ...options, errors: "return" });
   } catch (e) {
-    throw new P.AskError("item", `Couldn't reach ${who}: ${e.message}`);
+    throw new P.AskError(P.reachScope(e.message), `Couldn't reach ${who}: ${e.message}`);
   }
   const raw = decode(answer.body);
   let data = null;
@@ -54,14 +54,25 @@ async function accessToken() {
   return access.token;
 }
 
-async function askChatgpt(settings, prompt, parts, retried = false) {
+async function askChatgpt(settings, prompt, parts) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await askChatgptOnce(settings, prompt, parts);
+    } catch (e) {
+      if (!P.chatgptRetries(e, attempt)) throw e;
+      await sleep(10_000 * (attempt + 1));
+    }
+  }
+}
+
+async function askChatgptOnce(settings, prompt, parts, retried = false) {
   const model = P.chosenModel(settings.chatgptModel);
   const token = await accessToken();
   const { status, data, raw } = await postJson(`${P.CHATGPT_BASE}/responses`, { Authorization: `Bearer ${token}` }, P.chatgptBody(model, prompt, parts), "ChatGPT");
   // A refused token (the session ended early): once more with a new one; a session that's over fails that refresh.
   if (status === 401 && !retried) {
     if (access?.token === token) access = null;
-    return askChatgpt(settings, prompt, parts, true);
+    return askChatgptOnce(settings, prompt, parts, true);
   }
   if (status !== 200) throw P.chatgptError(data?.error?.code ?? data?.code, `ChatGPT answered with error ${status}: ${P.errorText(data)}`, status);
   return P.chatgptStreamText(raw);
@@ -128,7 +139,7 @@ async function models(provider, key) {
   throw new Error(`Gemini answered with error ${status}: ${P.errorText(data)}`);
 }
 
-/** `parts`: `{ image: base64 jpeg }` and `{ pdf: base64, fileName }`. */
+/** `parts`: `{ image: base64 jpeg, detail?, label? }` and `{ pdf: base64, fileName }`. */
 async function ask({ prompt, parts = [] }) {
   if (typeof prompt !== "string" || !Array.isArray(parts) || parts.some((p) => typeof p?.image !== "string" && typeof p?.pdf !== "string")) {
     throw new Error("Kolly's ask needs a prompt and a list of parts ({ image } or { pdf, fileName }).");

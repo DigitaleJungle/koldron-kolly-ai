@@ -78,7 +78,7 @@ Steps 1 and 2 of the flow use the same short vocabulary (terrain, mood, role in 
 
 1. **Core hook B**, `search.query`. Built 2026-12-26. Hook A (`keywords`) waits for step 4.
 2. **AI search over rules and homebrew only**, with its switch, from Koldron's search fields. Built 2026-12-26; tests pass, not tried with a real AI yet. Check that the answers are useful before any PDF is indexed.
-3. **Make indexing safe** (Local PDF's and Kolly): see "Before indexing" below.
+3. **Make indexing safe** (Local PDF's and Kolly): see "Before indexing" below. Built 2026-12-31.
 4. **PDF cards:** hook A, then the **Fill in** option for a few PDFs. Note the time and cost per book.
 5. **The index job and the Metadata filter**, once the cost per book is known.
 
@@ -134,11 +134,15 @@ Built 2026-12-27: `ui/chat.html`, `chatpage.js` (the page), `chat.js` (the conve
 
 ### Before indexing (Local PDF's and Kolly)
 
-- [ ] **Never save the library data from the job.** Each page has its own copy of it and saves all of it (`save` in `ui/store.js`), and `md5Of` saves too, so a background page could overwrite tags edited meanwhile in the Library. The job keeps its MD5s and cards in files of its own (`storage.*File`).
-- [ ] One page sends `search.setEntries`: each call replaces the whole list, so a page without the cards would remove them from search.
-- [ ] **Stop on a connection error.** "Couldn't reach…" is an "item" error now (`request` in Kolly's `ui/background.js`), so without network a job would fail every PDF one by one.
-- [ ] **Retry ChatGPT** when it's busy or rate-limited, as Gemini is (`askChatgpt` tries again only after a 401).
-- [ ] **Right page numbers** (see the end of section 2). Page images: label each with its page number, which needs a `{ text }` part in Kolly's `ask`. Text written out along with a PDF file can't be trusted for page numbers: cards made from it don't link to a page.
+Status: built 2026-12-31 (Kolly 0.4.1, Local PDF's 1.6.1). Tests pass.
+
+- [x] **Never save the library data from the job.** MD5s are kept in a file of their own (`ui/md5.js`, used by the Library, tagging and the chat), so reading a PDF's text (`ui/aicontent.js`) no longer saves the library. The job must keep its cards in files of its own too.
+- [x] One page sends `search.setEntries`: Local PDF's background page, asked by the others after each save (`{ type: "publish" }`). Cards join the list there (`publish` in `ui/background.js`).
+- [x] **Stop on a connection error.** No connection is a "run" error now (`reachScope` in Kolly's `ui/providers.js`). A request that timed out, was cut off or was too large stays an "item" error: it can be that one PDF.
+- [x] **Retry ChatGPT** when it's busy or rate-limited: twice, after 10 and 20 seconds (`chatgptRetries`).
+- [x] **Right page numbers.** Each page image is labelled with its page number: a `label` on the image part instead of a `{ text }` part, which an older Kolly would refuse. The kept text notes which pages are certain (`sure` in `ui/pdftext.js`): never those written out along with a PDF file, nor text the AI read before this. Cards made from other pages don't link to a page.
+- [x] Tagging with the network off stops the run at once. Checked by David 2026-12-31.
+- [ ] Try in the running app: tag a scanned PDF with Hybrid; change a PDF's name and find it in search.
 
 ### PDF cards (Local PDF's)
 

@@ -17,6 +17,10 @@ export class AskError extends Error {
   }
 }
 
+/** The scope of a `net.fetch` that failed: without a connection every ask fails; one that timed out, was cut off or was
+ *  too large to send says something of this ask only (a big file). */
+export const reachScope = (message) => (/timeout|disconnected|peer closed|net\.fetch|larger than|os error (10053|10054|32|53|54|104)\b/i.test(message) ? "item" : "run");
+
 /** A provider's error message from its answer. */
 export function errorText(data) {
   const found = [data?.error?.message, data?.error_description, data?.error, data?.message].find((v) => typeof v === "string");
@@ -50,10 +54,11 @@ export function chatgptModels(data) {
 
 // --- Request bodies -------------------------------------------------------------------------------------------------
 
-/** `parts`: `{ image: base64 jpeg }` and `{ pdf: base64, fileName }`. */
+/** `parts`: `{ image: base64 jpeg, label? }` (`label`: a line of text before it) and `{ pdf: base64, fileName }`. */
 export function geminiBody(prompt, parts) {
   const out = [{ text: prompt }];
   for (const p of parts) {
+    if (p.label) out.push({ text: p.label });
     if (p.image) out.push({ inlineData: { mimeType: "image/jpeg", data: p.image } });
     if (p.pdf) out.push({ inlineData: { mimeType: "application/pdf", data: p.pdf } });
   }
@@ -65,6 +70,7 @@ export function geminiBody(prompt, parts) {
 export function chatgptBody(model, prompt, parts) {
   const content = [];
   for (const p of parts) {
+    if (p.label) content.push({ type: "input_text", text: p.label });
     if (p.image) content.push({ type: "input_image", image_url: `data:image/jpeg;base64,${p.image}`, detail: p.detail === "high" ? "high" : "low" });
     if (p.pdf) content.push({ type: "input_file", filename: p.fileName ?? "file.pdf", file_data: `data:application/pdf;base64,${p.pdf}` });
   }
@@ -114,6 +120,12 @@ export function geminiRetryDelay(data) {
 /** Whether to wait and try a Gemini error again (a rate limit per minute or a busy moment), twice at most. */
 export const geminiRetries = (status, error, attempt) => error.scope === "item" && attempt < 2 && (status === 429 || status >= 500);
 
+/** ChatGPT's codes for a busy moment or a rate limit, which can also come inside an answer that started well. */
+const CHATGPT_BUSY = ["rate_limit_exceeded", "server_error", "server_is_overloaded", "slow_down"];
+
+/** Whether to wait and try a ChatGPT error again, twice at most. */
+export const chatgptRetries = (error, attempt) => error.busy === true && attempt < 2;
+
 /** `status`: the answer's, for a code Kolly doesn't know. */
 export function chatgptError(code, fallback, status) {
   switch (code) {
@@ -133,7 +145,7 @@ export function chatgptError(code, fallback, status) {
     default:
       if (status === 401) return chatgptError("subscription_sharing_invalid_user"); // refused with a new token too
       if (status === 404) return chatgptError("model_not_found");
-      return new AskError("item", fallback);
+      return Object.assign(new AskError("item", fallback), { busy: status === 429 || status >= 500 || CHATGPT_BUSY.includes(code) });
   }
 }
 

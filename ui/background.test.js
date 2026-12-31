@@ -17,7 +17,9 @@ vi.mock("./koldron.js", () => ({
     if (name === "search.query") return state.queried.push(args[0]), [{ kind: "monsters", pack: "srd", source: "SRD", index: "ghast", name: "Ghast", excerpt: "Medium undead" }];
     if (name === "net.fetch") {
       state.fetched.push(args);
-      const [status, data] = state.answers.shift();
+      const answer = state.answers.shift();
+      if (answer instanceof Error) throw answer;
+      const [status, data] = answer;
       return { status, body: new TextEncoder().encode(typeof data === "string" ? data : JSON.stringify(data)).buffer };
     }
     throw new Error(`unexpected ${name}`);
@@ -79,6 +81,16 @@ describe("Kolly's background page", () => {
     expect(await state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")).toEqual({ text: "hi" });
     expect(tokenCalls()).toBe(2);
     expect(state.fetched.at(-1)[1].headers.Authorization).toBe("Bearer a2");
+
+    vi.useFakeTimers();
+    state.answers = [[503, { error: { message: "busy" } }], [200, stream]];
+    const asked = state.handler({ type: "ask", prompt: "hi" }, "local-pdfs");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await asked).toEqual({ text: "hi" });
+    vi.useRealTimers();
+
+    state.answers = [new Error("https://api.openai.com/v1/responses: host not found")];
+    expect((await state.handler({ type: "ask", prompt: "hi" }, "local-pdfs")).error.scope).toBe("run");
   });
 
   it("shows its search button only while AI search is on and ready, and answers the app's search fields", async () => {

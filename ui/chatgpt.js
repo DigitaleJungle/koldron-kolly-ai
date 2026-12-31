@@ -6,7 +6,7 @@
 // 2. Trade the code for tokens. The account (client id, subject, email) and the refresh token go in the keychain
 //    (`secrets.*`); the access token (about an hour) stays in the background page's memory. Only that page refreshes:
 //    a refresh token works once, so two pages refreshing would end the session.
-import { AskError, CHATGPT_BASE, errorText } from "./providers.js";
+import { AskError, CHATGPT_BASE, errorText, reachScope } from "./providers.js";
 
 const ISSUER = "https://auth.openai.com";
 const AUTHORIZE_URL = "https://auth.openai.com/api/accounts/authorize";
@@ -201,7 +201,7 @@ export async function refreshAccess(call) {
       await call("secrets.delete", REFRESH);
       throw new AskError("run", SESSION_ENDED);
     }
-    throw new AskError("item", e.message);
+    throw e instanceof Failure ? new AskError("item", e.message) : new AskError(reachScope(e.message), `Couldn't reach ChatGPT: ${e.message}`);
   }
   if (tokens.id_token) {
     let claims;
