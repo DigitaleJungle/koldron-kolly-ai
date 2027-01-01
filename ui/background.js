@@ -14,7 +14,7 @@ import * as P from "./providers.js";
 import { EXPIRY_MARGIN_MS, REFRESH, refreshAccess } from "./chatgpt.js";
 import { MAX_QUESTION, searchContent, searchItems } from "./search.js";
 import { VOCABULARY } from "./vocabulary.js";
-import { GEMINI_KEY, loadSettings, modelOf } from "./settings.js";
+import { GEMINI_KEY, loadSettings, modelOf, searchOn } from "./settings.js";
 
 /** The addons Kolly answers: itself (its Settings panel) and the ones that use it. */
 const KNOWN = ["kolly-ai", "local-pdfs"];
@@ -123,8 +123,7 @@ async function status() {
   const keySaved = !!(await call("secrets.get", GEMINI_KEY));
   const model = modelOf(settings);
   const ready = !!model && (settings.provider === "chatgpt" ? signedIn : keySaved);
-  const { search } = await call("settings.get");
-  return { provider: settings.provider, model, signedIn, keySaved, ready, search: !!search, vocabulary: VOCABULARY };
+  return { provider: settings.provider, model, signedIn, keySaved, ready, search: await searchOn(call), vocabulary: VOCABULARY };
 }
 
 async function models(provider, key) {
@@ -197,6 +196,11 @@ onRequest(async (message, from) => {
       access = null;
       showButton();
       return null;
+    case "searchChanged":
+      showButton();
+      // Local PDF's hides its index entries from search while AI search is off; without that addon there are none.
+      call("addons.request", "local-pdfs", { type: "searchChanged" }).catch(() => {});
+      return null;
     case "settingsChanged":
       showButton();
       return null;
@@ -205,9 +209,5 @@ onRequest(async (message, from) => {
   }
 });
 
-onSettingsChanged((ids) => {
-  showButton();
-  // Local PDF's hides its index entries from search while AI search is off; without that addon there are none.
-  if (ids.includes("search")) call("addons.request", "local-pdfs", { type: "searchChanged" }).catch(() => {});
-});
+onSettingsChanged(showButton);
 showButton();

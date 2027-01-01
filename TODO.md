@@ -80,11 +80,11 @@ Steps 1 and 2 of the flow use the same short vocabulary (terrain, mood, role in 
 2. **AI search over rules and homebrew only**, with its switch, from Koldron's search fields. Built 2026-12-26; tests pass, not tried with a real AI yet. Check that the answers are useful before any PDF is indexed.
 3. **Make indexing safe** (Local PDF's and Kolly): see "Before indexing" below. Built 2026-12-31.
 4. **PDF index:** hook A, then the **Fill in** option for a few PDFs. Note the time and cost per book.
-5. **The index job and the Metadata filter**, once the cost per book is known.
+5. **The filter Indexed for Kolly.** Built 2026-12-31. No index job (see PDF index below).
 
 ### Enabling (Kolly)
 
-- [x] A switch **AI search** in Settings → Integrations → Kolly AI, off by default (a declared field, under Search).
+- [x] A switch **AI search** in Settings → Integrations → Kolly AI, off by default (under Search; Kolly's own page since 2026-12-31, to show how many PDFs are indexed).
 - [x] Kolly's `status` answer gains `search: true|false`. Local PDF's makes index entries only while it's on.
 - [x] Off: no index is made and no AI search is offered. Indexes already made are kept, but hidden from search, and come back when it's switched on again (changed 2026-12-31; it deleted them before, and making them again costs AI requests). The extracted text (section 2) stays.
 - [x] Privacy: the red (!) note on Gemini's free tier should say that what's sent may be used for training, before index entries are made for a library.
@@ -150,7 +150,7 @@ Called "cards" until 2026-12-31. A card is now only what the chat shows under an
 
 Lightweight entries that live only in the background: not in the Catalog, the Homebrew or the Library list. They are found in normal search and by AI search.
 
-Status: built 2026-12-31, except the index job and the Metadata filter (step 5). Tests pass; not tried with a real AI yet. In Local PDF's: `ui/pdfindex.js` (what an entry is, the prompt), `ui/makeindex.js` (making them), `ui/background.js` (search). In Kolly: `ui/vocabulary.js`, and `pdfCards` in `ui/chat.js`.
+Status: built 2026-12-31. Tests pass; not tried with a real AI yet. In Local PDF's: `ui/pdfindex.js` (what an entry is, the prompt), `ui/makeindex.js` (making them), `ui/background.js` (search). In Kolly: `ui/vocabulary.js`, and `pdfCards` in `ui/chat.js`.
 
 - [x] Kolly's chat shows a card under an answer for every PDF it references (asked by David 2026-12-31): the creature, NPC, location or item when the PDF is indexed, else the page or the PDF itself.
 - [ ] Try in the running app: index a few PDFs with **Fill in**, also a scan, and note the entries, AI requests and time each PDF's line shows. Then find an index entry in search, and ask Kolly about something in those PDFs.
@@ -161,15 +161,14 @@ Status: built 2026-12-31, except the index job and the Metadata filter (step 5).
 - [x] Each index entry is a `search.setEntries` entry of Local PDF's: `name`; `summary` the line plus "Book, p. 42"; `keywords`; `state` opening the reader at that page (`{ pdf, page }`, which the reader must accept). It's sent with the PDF entries, in one list. Check the 50,000-entry limit (PDFs plus index entries); past it, keep the PDFs and leave out index entries (from the oldest books?).
 - [x] The PDF's own entry also gets `keywords` (from the same run).
 - [x] The preview page (`ui/preview.js`) shows an index entry: the book, the page, the line, and Open at the page.
-- [ ] (2 is built, 1 not yet) The DM never writes or edits index entries. The AI makes them when the DM starts it, in one of two ways (decided 2026-12-23, replacing "automatic"):
-  1. **AI search index** job: a button next to the AI search switch in Settings → Integrations → Kolly AI. It indexes every PDF without index entries. It's shown only while AI search is on and Local PDF's is installed (Kolly asks it). It shows progress ("12 of 340 PDFs") and has Stop.
-  2. **AI search index** in the Kolly AI window's **Fill in** (`FILL` in `ui/aidialog.js`, next to Tags, Name, Short and Long description). It's shown only while AI search is on. It makes index entries for the run's PDFs, which lets the DM index a few PDFs at a time. A PDF that already has index entries counts as done for it (`wanted` in `ui/ai.js`). Remembered with the window's other choices.
-  - New or changed PDFs aren't indexed on their own. They show up in the Metadata filter (below) as not indexed.
-  - The job keeps running when Settings closes (a Settings panel's work stops then). So the job runs in a Local PDF's background page (manifest `background`), and Kolly's button asks it: `addons.request("local-pdfs", { type: "index" | "indexStatus" | "stopIndex" })`. Kolly needs the permission `addons:local-pdfs` and `local-pdfs` in its own `KNOWN`. The window's run (2) runs where the window does.
-  - Without Local PDF's, Kolly shows no index button (it knows nothing about PDFs). AI search still works over rules and homebrew.
+- [x] The DM never writes or edits index entries. The AI makes them when the DM starts it, for the PDFs they choose:
+  - No button in Settings (decided by David 2026-12-31, replacing a job for the whole library): Koldron closes the Library while Settings is open, so nothing is selected there. Under the switch AI search, Settings says what it does and how many PDFs are indexed (`ui/aisearch.html`).
+  - **AI search index** in the Kolly AI window's **Fill in** (`FILL` in `ui/aidialog.js`, next to Tags, Name, Short and Long description). It's shown only while AI search is on. It makes index entries for the run's PDFs, which lets the DM index a few PDFs at a time. A PDF that already has index entries counts as done for it (`wanted` in `ui/ai.js`). Remembered with the window's other choices.
+  - New or changed PDFs aren't indexed on their own. The filter Indexed for Kolly (below) shows them with No.
   - Use the kept text (section 2). Pages with no kept text are read first: the text layer, else page images (the PDF step gives at most the first 20 pages).
-  - One PDF after the other. A "run" error (daily limit, signed out) stops the job with its message. An "item" error skips that PDF, which stays not indexed.
-- [ ] **Metadata** filter in the Library's side column: rename "Filter by description" (`library.html`, `data-section="description"`) to **Metadata**, and add a yes/no **Kolly AI search index** (`data-filter`, as `short` and `long` in `ui/filters.js`) next to Short description and Description. It's shown only while Kolly is ready and AI search is on. Update `filters.test.js`.
+  - A "run" error (daily limit, signed out) stops the run with its message. An "item" error skips that PDF, which stays not indexed.
+- [x] **Reindex PDFs that are already indexed**, a checkbox under Advanced in the Kolly AI window while AI search index is picked (asked by David 2027-01-01). Off each time the window opens. The old index stays until the new one is complete.
+- [x] Filter **Indexed for Kolly** (yes/no) under Description in the Library's side column, whose section is now called **Metadata presence**. It's shown only while AI search is on.
 - [x] Trashed or missing PDFs: their index entries leave search with them.
 
 ### Not doing
@@ -177,7 +176,7 @@ Status: built 2026-12-31, except the index job and the Metadata filter (step 5).
 - Embeddings, a vector store, a local model.
 - Search keywords for rules, homebrew or other pack entries: step 1's keywords find them through their own text.
 - Index entries in the Catalog or as homebrew.
-- Automatic indexing: indexing is always started by the DM (the job or the Fill in option), never on its own, not even for new or changed PDFs.
+- Automatic indexing: indexing is always started by the DM (the Fill in option), never on its own, not even for new or changed PDFs.
 
 ## 4. Rewrite (idea 2026-12-27, wanted by David 2026-12-30)
 

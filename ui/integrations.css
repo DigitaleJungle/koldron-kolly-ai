@@ -12,3 +12,14 @@
 .btn.warn {
   color: var(--color-danger);
 }
+
+/* Under the AI search switch: what it does, and at the right how many PDFs are indexed. */
+.below {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+#indexed {
+  flex: none;
+}

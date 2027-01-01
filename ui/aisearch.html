@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI search</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="/_koldron/koldron.css" />
+    <link rel="stylesheet" href="integrations.css" />
+    <script type="module" src="aisearch.js"></script>
+  </head>
+  <body>
+    <div id="panel" class="settings">
+      <div class="settings-card">
+        <div class="settings-row">
+          <label for="search" class="settings-name">AI search</label>
+          <input id="search" type="checkbox" role="switch" aria-describedby="help indexed" disabled />
+        </div>
+      </div>
+      <div class="below">
+        <p id="help" class="settings-help">Lets you ask Kolly in the search fields.</p>
+        <p id="indexed" class="settings-help" hidden></p>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+    </div>
+  </body>
+</html>

@@ -2,7 +2,7 @@
   "api": 1,
   "id": "kolly-ai",
   "name": "Kolly",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "minApp": "1.7.0",
   "license": "MPL-2.0",
   "github": "https://github.com/DigitaleJungle/koldron-kolly-ai",
@@ -58,14 +58,7 @@
       },
       {
         "label": "Search",
-        "fields": [
-          {
-            "id": "search",
-            "type": "switch",
-            "label": "AI search",
-            "default": false
-          }
-        ]
+        "entry": "ui/aisearch.html"
       },
       {
         "label": "Chat",
